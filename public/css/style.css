@@ -1324,26 +1324,27 @@ input[type='range']::-moz-range-thumb {
 .qd-clear:hover { color: var(--danger); }
 
 /* 队列/历史 Tab */
-.qd-tabs { display: flex; gap: 4px; flex: 1; min-width: 0; }
+.qd-tabs { display: flex; gap: 4px; flex: 1; min-width: 0; overflow: hidden; }
 .qd-tab {
-  display: inline-flex; align-items: center; gap: 6px;
+  display: inline-flex; align-items: center; gap: 5px;
+  flex: 0 0 auto; white-space: nowrap;
   padding: 4px 12px; border-radius: 6px; font-size: 13px; font-weight: 600;
   background: transparent; border: none; color: var(--text-dim); cursor: pointer;
 }
 .qd-tab.active { background: var(--bg-soft); color: var(--text); }
 .qd-tab:hover { color: var(--text); }
 
-/* Tab 上的数量徽标 */
+/* Tab 上的数量徽标（紧凑尺寸：320px 抽屉里两个 tab + 徽标必须一行放下） */
 .qd-count {
   display: none; align-items: center; justify-content: center;
-  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+  flex: 0 0 auto; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px;
   font-size: 11px; font-weight: 600; line-height: 1;
   font-variant-numeric: tabular-nums;
-  background: color-mix(in srgb, var(--text) 12%, transparent);
+  background: color-mix(in srgb, var(--text) 10%, transparent);
   color: var(--text-dim);
 }
 .qd-count.show { display: inline-flex; }
-.qd-tab.active .qd-count { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent); }
+.qd-tab.active .qd-count { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
 
 /* 设置面板 */
 .settings-body { margin: 4px 0 16px; display: flex; flex-direction: column; gap: 20px; }

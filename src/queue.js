@@ -1,5 +1,5 @@
 // ---------------- 播放队列 + 历史抽屉 ----------------
-import { $, esc, toast, fmtTotal, fmtTime } from './utils.js';
+import { $, esc, toast, fmtTotal } from './utils.js';
 import { api } from './api.js';
 import { state } from './state.js';
 
@@ -42,6 +42,14 @@ export function pulseQueueBtn() {
 
 let _histCache = null; // 缓存最近播放列表
 
+// 短时间 MM-DD HH:mm：抽屉只有 320px 宽，完整日期会让摘要换行
+function fmtShortTime(ts) {
+  if (!ts) return '';
+  const d = new Date(ts);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
 // 更新 tab 数量徽标 + 当前列表摘要行
 function updateCounts() {
   const qn = state.queue.length;
@@ -49,11 +57,11 @@ function updateCounts() {
   const qc = $('qdQueueCount');
   const hc = $('qdHistCount');
   if (qc) {
-    qc.textContent = qn >= 100 ? '99+' : String(qn);
+    qc.textContent = String(qn);
     qc.classList.toggle('show', qn > 0);
   }
   if (hc) {
-    hc.textContent = hn >= 100 ? '100+' : String(hn);
+    hc.textContent = String(hn);
     hc.classList.toggle('show', hn > 0);
   }
   const meta = $('qdMeta');
@@ -61,11 +69,11 @@ function updateCounts() {
   let text = '';
   if (activeTab === 'queue' && qn > 0) {
     const total = state.queue.reduce((a, s) => a + (Number(s.duration) || 0), 0);
-    text = total > 0 ? `共 ${qn} 首 · 总时长约 ${fmtTotal(total)}` : `共 ${qn} 首`;
+    if (total > 0) text = `总时长约 ${fmtTotal(total)}`;
   } else if (activeTab === 'history' && hn > 0) {
     const latest = _histCache[0] && _histCache[0].last_at;
     if (hn >= 100) text = '仅显示最近 100 首';
-    if (latest) text += `${text ? ' · ' : ''}最近一次播放 ${fmtTime(latest)}`;
+    if (latest) text += `${text ? ' · ' : ''}最近一次播放 ${fmtShortTime(latest)}`;
   }
   meta.textContent = text;
   meta.classList.toggle('show', !!text);
