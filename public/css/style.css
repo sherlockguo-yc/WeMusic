@@ -42,7 +42,7 @@
 }
 
 /* 浅色主题 */
-body.light {
+.light {
   --bg: #f4f6f9;
   --bg-soft: #ffffff;
   --bg-card: #ffffff;
@@ -51,11 +51,11 @@ body.light {
   --text-dim: #6b7280;
   --shadow: 0 6px 24px rgba(20, 30, 50, 0.12);
 }
-body.light .sidebar { background: var(--theme-sidebar-bg, #fafbfd); }
-body.light .singer-card { background: linear-gradient(120deg, #e8f5ee, #ffffff); }
-body.light .album-card .cover { background: linear-gradient(135deg, #e6eaf0, #f2f4f7); color: #aab0bd; }
-body.light .song-row.playing { background: rgba(61, 220, 132, 0.14); }
-body.light ::-webkit-scrollbar-thumb { background: #ccd2dc; }
+.light .sidebar { background: var(--theme-sidebar-bg, #fafbfd); }
+.light .singer-card { background: linear-gradient(120deg, #e8f5ee, #ffffff); }
+.light .album-card .cover { background: linear-gradient(135deg, #e6eaf0, #f2f4f7); color: #aab0bd; }
+.light .song-row.playing { background: rgba(61, 220, 132, 0.14); }
+.light ::-webkit-scrollbar-thumb { background: #ccd2dc; }
 
 /* PWA 安全区域适配（iPhone 刘海 / 底部手势条） */
 :root {
@@ -893,7 +893,7 @@ button.topbar-btn {
   background: rgba(0,0,0,.5); backdrop-filter: blur(4px);
   display: flex; align-items: center; justify-content: center;
 }
-body.light .lp-bg-overlay { background: rgba(0,0,0,.3); }
+.light .lp-bg-overlay { background: rgba(0,0,0,.3); }
 .lp-bg-card {
   width: min(480px, 90vw); max-height: 70vh;
   background: var(--bg-card); border: 1px solid var(--border);
@@ -924,8 +924,8 @@ body.light .lp-bg-overlay { background: rgba(0,0,0,.3); }
 .lp-bg-card-body p:last-child { margin-bottom: 0; }
 
 /* 浅色模式适配 */
-body.light .lp-bg-card { background: var(--bg-card); border-color: var(--border); }
-body.light .lp-bg-card-close { border-color: var(--border); }
+.light .lp-bg-card { background: var(--bg-card); border-color: var(--border); }
+.light .lp-bg-card-close { border-color: var(--border); }
 
 .empty { color: var(--text-dim); text-align: center; padding: 60px 0; }
 .loading { color: var(--text-dim); text-align: center; padding: 30px 0; }
@@ -1828,7 +1828,7 @@ input[type='range']::-moz-range-thumb {
   padding: 20px 22px; margin-bottom: 18px;
   overflow: hidden;
 }
-body.light .weekly-report { background: linear-gradient(165deg, rgba(42,183,88,.06), #fff 45%); }
+.light .weekly-report { background: linear-gradient(165deg, rgba(42,183,88,.06), #fff 45%); }
 
 .wr-head {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
@@ -1847,7 +1847,7 @@ body.light .weekly-report { background: linear-gradient(165deg, rgba(42,183,88,.
   border: 1px solid var(--border); border-radius: 20px; padding: 7px 16px;
   max-width: 100%;
 }
-body.light .wr-insight { background: rgba(42,183,88,.07); border-color: rgba(42,183,88,.2); }
+.light .wr-insight { background: rgba(42,183,88,.07); border-color: rgba(42,183,88,.2); }
 .wr-insight b { color: var(--accent); font-weight: 700; }
 
 /* 概览统计：图标 + 数值 + 涨跌趋势 */
@@ -2852,7 +2852,7 @@ body.light .wr-insight { background: rgba(42,183,88,.07); border-color: rgba(42,
   position: absolute; inset: 0; z-index: 1;
   background: linear-gradient(165deg, rgba(13,15,18,.3) 0%, rgba(13,15,18,.72) 100%);
 }
-body.light .share-page-bg-tint {
+.light .share-page-bg-tint {
   background: linear-gradient(165deg, rgba(244,246,249,.2) 0%, rgba(244,246,249,.85) 100%);
 }
 .share-page-card {
@@ -2879,7 +2879,7 @@ body.light .share-page-bg-tint {
   row-gap: 0;
   align-items: start;
 }
-body.light .share-page-card {
+.light .share-page-card {
   background: rgba(255,255,255,.88);
   border-color: rgba(255,255,255,.7);
   box-shadow:
@@ -2922,7 +2922,7 @@ body.light .share-page-card {
   background: linear-gradient(135deg, #1a1e24, #2a2f37);
   color: var(--text-dim);
 }
-body.light .share-page-cover-fb {
+.light .share-page-cover-fb {
   background: linear-gradient(135deg, #f4f6f9, #e3e7ee);
 }
 
@@ -2961,7 +2961,7 @@ body.light .share-page-cover-fb {
   border-radius: 999px;
   font-size: 10.5px; color: var(--text-dim);
 }
-body.light .share-page-chip {
+.light .share-page-chip {
   background: rgba(0,0,0,.03);
   border-color: rgba(0,0,0,.07);
 }
@@ -3009,11 +3009,11 @@ body.light .share-page-chip {
   border-color: var(--accent);
   transform: translateY(-1px);
 }
-body.light .share-page-add {
+.light .share-page-add {
   background: rgba(0,0,0,.03);
   border-color: rgba(0,0,0,.08);
 }
-body.light .share-page-add:hover {
+.light .share-page-add:hover {
   background: rgba(0,0,0,.06);
   border-color: var(--accent);
 }

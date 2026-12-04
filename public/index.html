@@ -2,10 +2,30 @@
 <html lang="zh-CN">
 <head>
   <!-- 全量日志持久化 shim：必须最先加载（经典脚本，早于下方所有 module 脚本同步执行） -->
-  <script src="/js/log-shim.js?v=202612040746"></script>
+  <script src="/js/log-shim.js?v=202612040801"></script>
   <!-- 网络故障转移：域名链路持续不可用时自动切换 IPv6 直连 -->
-  <script src="/js/net-failover.js?v=202612040746"></script>
+  <script src="/js/net-failover.js?v=202612040801"></script>
   <meta charset="UTF-8" />
+  <!-- 首屏防闪烁（必须保持在所有 <link rel="stylesheet"> 之前，且是经典同步脚本）：
+       CSS 默认是深色（:root），浅色靠 .light；这个 class 原本由 settings.js 模块顶层的
+       applyTheme 添加，而 module 脚本是 defer 的，会晚于首次绘制 → 先黑后白。
+       放在样式表之前可保证：class 一定在 CSSOM 就绪、首次绘制之前落到 <html> 上
+       （放在 <body> 里会被前面未加载完的样式表阻塞，实测仍会闪）。
+       浅色选择器已从 body.light 改为 .light，因此 <html> 上的 class 首帧即可生效；
+       applyTheme 之后会同时同步 <html> 与 <body>。本脚本不使用 console，不影响 log-shim 的最先加载要求。 -->
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('wemusic_theme') || 'light';
+        if (t === 'system') t = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        if (t === 'light') document.documentElement.classList.add('light');
+        var fs = localStorage.getItem('wemusic_font_size');
+        if (fs === '13' || fs === '14' || fs === '16' || fs === '18') {
+          document.documentElement.style.setProperty('--font-size', fs + 'px');
+        }
+      } catch (e) { /* localStorage 不可用（隐私模式等）时保持 CSS 默认值 */ }
+    })();
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>WeMusic · 个人音乐</title>
   <!-- PWA -->
@@ -19,8 +39,8 @@
   <meta http-equiv="Permissions-Policy" content="autoplay=*, fullscreen=*" />
   <link rel="apple-touch-icon" href="/icons/icon-192.svg" />
   <link rel="icon" href="/icons/icon-192.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="/css/style.css?v=202612040746" />
-  <link rel="stylesheet" href="/css/admin.css?v=202612040746" />
+  <link rel="stylesheet" href="/css/style.css?v=202612040801" />
+  <link rel="stylesheet" href="/css/admin.css?v=202612040801" />
   <!-- 艺术字体 -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

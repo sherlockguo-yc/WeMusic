@@ -923,7 +923,11 @@ applyFontSize(localStorage.getItem('wemusic_font_size') || '14');
 
 export function applyTheme(theme) {
   const effective = theme === 'system' ? (mq.matches ? 'light' : 'dark') : theme;
-  document.body.classList.toggle('light', effective === 'light');
+  const isLight = effective === 'light';
+  // 首屏防闪烁脚本（index.html <head>）只给 <html> 加 class（那时 body 还不存在），
+  // 这里把 <html> 与 <body> 同步，避免「html 浅色、body 深色」的错配。
+  document.documentElement.classList.toggle('light', isLight);
+  document.body.classList.toggle('light', isLight);
   document.querySelectorAll('.theme-opt').forEach((b) => {
     b.classList.toggle('active', b.dataset.theme === theme);
   });
