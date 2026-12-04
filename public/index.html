@@ -2,9 +2,9 @@
 <html lang="zh-CN">
 <head>
   <!-- 全量日志持久化 shim：必须最先加载（经典脚本，早于下方所有 module 脚本同步执行） -->
-  <script src="/js/log-shim.js?v=202611120940"></script>
+  <script src="/js/log-shim.js?v=202612040732"></script>
   <!-- 网络故障转移：域名链路持续不可用时自动切换 IPv6 直连 -->
-  <script src="/js/net-failover.js?v=202611120940"></script>
+  <script src="/js/net-failover.js?v=202612040732"></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>WeMusic · 个人音乐</title>
@@ -19,8 +19,8 @@
   <meta http-equiv="Permissions-Policy" content="autoplay=*, fullscreen=*" />
   <link rel="apple-touch-icon" href="/icons/icon-192.svg" />
   <link rel="icon" href="/icons/icon-192.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="/css/style.css?v=202611120940" />
-  <link rel="stylesheet" href="/css/admin.css?v=202611120940" />
+  <link rel="stylesheet" href="/css/style.css?v=202612040732" />
+  <link rel="stylesheet" href="/css/admin.css?v=202612040732" />
   <!-- 艺术字体 -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -223,14 +223,15 @@
   <div class="queue-drawer" id="queueDrawer">
     <div class="qd-head">
       <div class="qd-tabs">
-        <button class="qd-tab active" id="tabQueue">播放队列</button>
-        <button class="qd-tab" id="tabHistory">最近播放</button>
+        <button class="qd-tab active" id="tabQueue">播放队列<span class="qd-count" id="qdQueueCount"></span></button>
+        <button class="qd-tab" id="tabHistory">最近播放<span class="qd-count" id="qdHistCount"></span></button>
       </div>
       <span class="qd-actions">
         <span class="qd-clear" id="qdClear" title="清空当前列表">清空</span>
         <span class="qd-close" id="qdClose" title="关闭">✕</span>
       </span>
     </div>
+    <div class="qd-meta" id="qdMeta"></div>
     <div class="qd-list" id="qdList"></div>
   </div>
 

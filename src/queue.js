@@ -1,5 +1,5 @@
 // ---------------- 播放队列 + 历史抽屉 ----------------
-import { $, esc, toast } from './utils.js';
+import { $, esc, toast, fmtTotal, fmtTime } from './utils.js';
 import { api } from './api.js';
 import { state } from './state.js';
 
@@ -42,11 +42,42 @@ export function pulseQueueBtn() {
 
 let _histCache = null; // 缓存最近播放列表
 
+// 更新 tab 数量徽标 + 当前列表摘要行
+function updateCounts() {
+  const qn = state.queue.length;
+  const hn = _histCache ? _histCache.length : 0;
+  const qc = $('qdQueueCount');
+  const hc = $('qdHistCount');
+  if (qc) {
+    qc.textContent = qn >= 100 ? '99+' : String(qn);
+    qc.classList.toggle('show', qn > 0);
+  }
+  if (hc) {
+    hc.textContent = hn >= 100 ? '100+' : String(hn);
+    hc.classList.toggle('show', hn > 0);
+  }
+  const meta = $('qdMeta');
+  if (!meta) return;
+  let text = '';
+  if (activeTab === 'queue' && qn > 0) {
+    const total = state.queue.reduce((a, s) => a + (Number(s.duration) || 0), 0);
+    text = total > 0 ? `共 ${qn} 首 · 总时长约 ${fmtTotal(total)}` : `共 ${qn} 首`;
+  } else if (activeTab === 'history' && hn > 0) {
+    const latest = _histCache[0] && _histCache[0].last_at;
+    if (hn >= 100) text = '仅显示最近 100 首';
+    if (latest) text += `${text ? ' · ' : ''}最近一次播放 ${fmtTime(latest)}`;
+  }
+  meta.textContent = text;
+  meta.classList.toggle('show', !!text);
+}
+
 export async function loadHistory() {
   try {
     const { history } = await api('/stats/history');
     _histCache = history;
   } catch { _histCache = []; }
+  if ($('queueDrawer').classList.contains('show') && activeTab === 'history') renderHistory();
+  else updateCounts();
 }
 
 export function pushPlayHistory(song) {
@@ -61,6 +92,7 @@ export function pushPlayHistory(song) {
   });
   _histCache = _histCache.slice(0, 100);
   if ($('queueDrawer').classList.contains('show') && activeTab === 'history') renderHistory();
+  else updateCounts();
 }
 
 function setTab(t) {
@@ -71,6 +103,7 @@ function setTab(t) {
 export function renderActiveTab() { activeTab === 'queue' ? renderQueue() : renderHistory(); }
 
 export function renderQueue() {
+  updateCounts();
   const list = $('qdList');
   if (!state.queue.length) { list.innerHTML = '<div class="empty">队列为空</div>'; return; }
   list.innerHTML = state.queue.map((s, i) => `
@@ -117,6 +150,7 @@ export function removeFromQueue(i) {
 }
 
 export function renderHistory() {
+  updateCounts();
   const list = $('qdList');
   if (!_histCache || !_histCache.length) { list.innerHTML = '<div class="empty">还没有播放记录</div>'; return; }
   list.innerHTML = _histCache.map((s, i) => `
