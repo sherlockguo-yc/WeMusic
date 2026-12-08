@@ -108,6 +108,9 @@ function _updateSeekBarUI(elapsed, totalDur) {
   const pct = totalDur > 0 ? Math.min(100, (elapsed / totalDur) * 100) : 0;
   $('seekBar').value = totalDur > 0 ? Math.min(1000, Math.round((elapsed / totalDur) * 1000)) : 0;
   $('seekBar').style.setProperty('--seek-pct', pct + '%');
+  // 移动端 mini 播放条没有进度条，用底部 2px 细线表达进度（CSS: .player::after）
+  const player = document.querySelector('.player');
+  if (player) player.style.setProperty('--mini-progress', pct + '%');
 }
 
 export function resetProgress(d) {

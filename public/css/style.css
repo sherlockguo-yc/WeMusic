@@ -3098,24 +3098,48 @@ body.share-view .main { overflow: hidden; }
     height: 100dvh; /* 动态视口高度，避免手机浏览器地址栏影响 */
   }
 
-  /* ---- 顶栏：紧凑化，隐藏非核心按钮 ---- */
+  /* ---- 顶栏：紧凑化，隐藏非核心按钮 ----
+     宽度预算（390px）：左右 padding 20 + 箭头 2×40 + gap + 头像 40 + 搜索按钮 40
+     → 搜索框实得约 180px。触控目标统一 40px（视觉 40，命中区 44 由 padding 兜）。 */
   .topbar {
     padding: var(--safe-top) 10px 0;
     gap: 6px;
-    min-height: 52px;
+    min-height: 56px;
   }
   .search-box {
-    flex: 1;
+    flex: 1 1 auto;
+    min-width: 0;
     max-width: none; /* 移除宽度限制，搜索框占满 */
+    gap: 6px;
   }
-  .search-input-wrap input { font-size: 14px; padding: 9px 32px 9px 12px; }
+  .search-input-wrap input {
+    font-size: 14px;
+    min-height: 40px;
+    padding: 0 34px 0 14px;
+  }
+  /* 搜索按钮：手机上只留图标（文字在 390px 下挤占输入框宽度） */
+  .search-box > button {
+    width: 40px; min-width: 40px; height: 40px;
+    padding: 0; font-size: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23062b16' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cpath d='m21 21-4.3-4.3'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: center; background-size: 18px 18px;
+  }
   /* 顶栏：只保留搜索和设置，其余折叠 */
   #helpBtn, #userName, #donateBtn, #feedbackTopBtn, #adminTopBtn { display: none; }
   #logoutBtn { display: none; }
-  .user-menu { gap: 6px; }
+  .user-menu { gap: 6px; flex: 0 0 auto; }
+  /* 导航箭头：触控目标从 32px 提到 40px */
+  .nav-arrow { width: 40px; height: 40px; }
+  .topbar-nav { gap: 2px; }
+  /* 头像入口：34px → 40px */
+  .user-avatar-wrap { width: 40px; height: 40px; }
 
 
-  /* ---- 侧边栏：改为底部 Tab Bar 样式 ---- */
+  /* ---- 侧边栏：改为底部 Tab Bar 样式 ----
+     【坑】桌面 .sidebar 有 padding: 18px 14px，移动端必须整体重置为 0，
+     否则 56px 高的 Tab 栏被上下 padding 吃掉 36px，只剩 20px 内容区，
+     文字被 overflow:hidden 裁掉一半、数量徽标被挤到栏外。 */
   .sidebar {
     grid-area: sidebar;
     border-right: none;
@@ -3125,42 +3149,50 @@ body.share-view .main { overflow: hidden; }
     overflow: hidden;
     display: flex;
     flex-direction: column;
-    padding-bottom: var(--safe-bottom);
+    padding: 0 0 var(--safe-bottom);
   }
   .sidebar-resizer { display: none; }
   .logo { display: none; }
 
-  /* 侧边导航：横排 Tab，文字竖排修复 */
+  /* 侧边导航：横排 Tab，图标 + 文字上下排，4 项等分宽度 */
   .side-nav {
     padding: 0;
+    margin: 0;
+    flex: 1 1 auto;
+    min-height: 0;
     display: flex;
     flex-direction: row;
-    border-bottom: 1px solid var(--border);
-    overflow-x: auto;
-    scrollbar-width: none;
+    align-items: stretch;
+    border-bottom: none; /* 底部 Tab 栏不需要下边框（外层已有 border-top） */
+    overflow: hidden;
   }
-  .side-nav::-webkit-scrollbar { display: none; }
   .side-nav-item {
-    flex: 1 0 auto;
+    flex: 1 1 0;        /* 等分宽度：不能是 1 0 auto（按文字长度分配会宽窄不一） */
     min-width: 0;
-    text-align: center;
-    padding: 10px 6px;
-    font-size: 11px;
-    border-radius: 0;
-    gap: 4px;
-    justify-content: center;
+    height: auto;
+    display: flex;
     flex-direction: column;   /* 图标 + 文字上下排 */
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 4px 2px;
+    font-size: 11px;
+    line-height: 1.2;
+    border-radius: 0;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .side-nav-item {
-    height: 100%;
-    padding: 6px 4px;
-    font-size: 11px;
-  }
   .side-nav-item .nav-icon { width: 20px; height: 20px; }
-  .side-nav-item .side-count { font-size: 10px; }
+  /* 数量徽标：Tab 宽度不足以容纳，隐藏（数量在「我喜欢的」页标题里已展示） */
+  .side-nav-item .side-count { display: none; }
+  /* 选中态：顶部指示条 + 强调色，不用整块背景（整块背景在 Tab 栏里过于突兀） */
+  .side-nav-item.active {
+    background: transparent;
+    color: var(--accent);
+    box-shadow: inset 0 2px 0 var(--accent);
+  }
+  .side-nav-item.active .nav-icon { opacity: 1; }
   /* Tab 精简：底部留 4 个核心入口（发现/数据/喜欢/我的），其余收进「我的」页 */
   #navFavorites, #navSavedAlbums, #navOffline { display: none; }
   #navMy { display: flex; } /* 仅移动端显示的汇总入口 */
@@ -3173,56 +3205,112 @@ body.share-view .main { overflow: hidden; }
   .view-title { font-size: 18px; }
   .pl-header { flex-direction: column; gap: 12px; }
   .pl-header .pl-cover-wrap { width: 100px; }
-  /* ---- 歌曲列表：简化列 ---- */
+  /* ---- 歌曲列表：简化列 ----
+     【坑】DOM 固定 7 个子元素（idx/name/singer/album/书签/dur/ops）。
+     移动端只留 4 列 2 行：idx | name+singer | dur | ops，
+     album 与书签必须显式 display:none —— 否则它们会落进隐式第 3 行，
+     把每行从 ~56px 撑到 ~145px（2026-12-08 实测）。 */
   .song-row {
-    grid-template-columns: 22px 1fr auto auto;
+    grid-template-columns: 22px minmax(0, 1fr) auto auto;
     grid-template-rows: auto auto;
+    grid-template-areas:
+      "idx name dur ops"
+      "idx singer dur ops";
     align-items: center;
-    gap: 4px 8px;
-    padding: 10px 8px;
+    gap: 2px 8px;
+    padding: 8px 6px;
   }
-  .song-row .idx { grid-row: 1 / 3; }   /* 序号跨两行 */
+  .song-row .idx { grid-area: idx; align-self: center; }
+  .song-row .name { grid-area: name; }
+  .song-row .singer { grid-area: singer; }
+  .song-row .dur { grid-area: dur; align-self: center; }
+  .song-row .ops { grid-area: ops; align-self: center; }
   /* 移动端隐藏桌面 7 列表头：列表行已自带歌名/歌手/时长，表头只会错位 */
   .song-row-head { display: none; }
-  .song-row .dur { grid-row: 1 / 3; }   /* 时长跨两行 */
-  .song-row .ops { grid-row: 1 / 3; }   /* 操作按钮跨两行 */
-  .song-row .name { grid-column: 2; grid-row: 1; font-size: 13px; }
-  .song-row .singer { grid-column: 2; grid-row: 2; }
-  /* 手机上：name + singer 合并在同一格，上下叠排 */
-  .song-row .album { display: none; }
+  /* 专辑列与书签列在手机上无位置，显式移除（不能靠 grid 自动放置） */
+  .song-row .album,
+  .song-row .in-pl-mark,
+  .song-row .in-pl-placeholder { display: none; }
+  /* name 格：保持横排（封面 + 文字），覆盖桌面 .name-with-cover 的 flex 行 */
   .song-row .name {
+    display: flex; flex-direction: row; align-items: center; gap: 8px;
+    min-width: 0;
     font-size: 13px;
-    /* 让 name 格变成 flex 列，把 singer 放进去 */
-    display: flex; flex-direction: column; gap: 1px; min-width: 0;
   }
-  /* 把 singer 的位置设为 absolute 放在 name 下方（通过 JS 无需修改，CSS 控制） */
+  .song-row .name .name-text { min-width: 0; flex: 1 1 auto; }
   .song-row .singer {
     font-size: 11px;
     color: var(--text-dim);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    /* 手机端 singer 显示在 name 列下方 */
-    grid-column: 2;
-    grid-row: 2;
+    min-width: 0;
   }
   .song-row .dur { font-size: 12px; }
-  .song-row .ops { gap: 2px; }
+  .song-row .ops { gap: 0; }
   /* 歌曲行操作精简：只留 ♥（喜欢）与 ⋯（更多），收藏/不喜欢收进更多菜单 */
   .song-row .ops .song-fav-btn,
   .song-row .ops .np-act-btn[data-act="dislike"] { display: none; }
   .song-row .ops .icon-btn,
   .song-row .ops .np-act-btn {
     width: var(--touch); height: var(--touch); font-size: 15px;
+    border: none; background: transparent;   /* 去掉圆形描边，减少视觉噪音 */
   }
   .icon-btn { width: var(--touch); height: var(--touch); font-size: 15px; }
 
-  /* 工具条：纵向排列 */
-  .list-tools { gap: 6px; }
-  .list-tools .filter-input { margin-left: 0; min-width: 0; flex: 1; }
+  /* 工具条：按钮保持自然宽度，筛选框吃掉剩余空间（同一行，不换行） */
+  .list-tools { gap: 8px; flex-wrap: nowrap; }
+  .list-tools .filter-input {
+    margin-left: auto; min-width: 0; flex: 1 1 0;
+    min-height: 40px; font-size: 14px;
+  }
+  .list-tools .btn.sm { flex: 0 0 auto; }
+  /* 小号按钮在手机上补足触控高度（桌面 28px 在手机上难点） */
+  .list-tools .btn.sm,
+  .pl-actions .btn.sm,
+  .my-section-hd .btn.sm { min-height: 40px; padding: 0 14px; }
+  /* 喜欢页「列表/按歌手」分段控件：26px → 40px */
+  .likes-tab { min-height: 40px; padding: 0 16px; font-size: 13px; }
+  /* 歌单重命名按钮：22px → 40px 命中区 */
+  .pl-rename-btn { width: 40px; height: 40px; justify-content: center; margin: -8px -8px -8px 0; }
+  /* 发现页榜单 Tab：横向滚动单行，不再折成两行 */
+  .discover-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin-left: calc(var(--gutter) * -1);
+    margin-right: calc(var(--gutter) * -1);
+    padding: 0 var(--gutter);
+  }
+  .discover-tabs::-webkit-scrollbar { display: none; }
+  .disc-tab { flex: 0 0 auto; min-height: 40px; padding: 0 16px; }
 
   /* 专辑格 */
   .album-grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; }
+
+  /* ---- 「我的数据」页：桌面固定 4/4/3 列在 390px 下必然横向溢出（2026-12-08 实测 14 个元素出屏）----
+     概览卡片与周报概览改 2 列，卡片网格改单列，数值不再竖排折行。 */
+  .stats-overview,
+  .wr-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .stat-ov-card { padding: 14px 12px; }
+  /* 数值与标签都不折行：窄列下 28px 字号会把「114小时45分」拆成竖排 */
+  .soc-val { font-size: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .soc-label { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wr-stat { padding: 10px; gap: 8px; }
+  .wr-val { font-size: 17px; white-space: nowrap; }
+  .wr-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* 周报卡片网格：3 列 → 单列（grid-template-areas 必须一起覆盖，否则仍按桌面区域排） */
+  .wr-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "songs" "artists" "albums" "habit" "comp" "trend" "favs";
+    gap: 12px;
+  }
+  .weekly-report { padding: 16px 14px; }
+  .wr-fav-row { flex-direction: column; }
+  /* 周期切换 Tab / 分享 / 翻页：补足触控高度 */
+  .wr-tab, .wr-share-btn { min-height: 40px; padding: 0 14px; }
+  .wr-nav-btn { width: 40px; height: 40px; }
+  .wr-toolbar { gap: 8px; }
 
   /* ---- 底栏播放器 → mini 播放条（56px）----
      移动端只保留：小封面 + 歌名歌手 + 播放/暂停 + 队列；
@@ -3236,6 +3324,10 @@ body.share-view .main { overflow: hidden; }
     padding: 0 var(--gutter);
     overflow: hidden;
     cursor: pointer; /* 整条可点 → 打开全屏播放页 */
+    /* 与下方 Tab 栏拉开层级：mini 条浮在内容之上，Tab 栏是页面级导航 */
+    background: var(--bg-soft);
+    box-shadow: 0 -1px 0 var(--border), 0 -6px 16px rgba(0, 0, 0, .12);
+    z-index: 11;
   }
   /* display: contents 把 .player-left 的子元素升到 .player 直接 flex 层级 */
   .player-left { display: contents; }
@@ -3257,17 +3349,29 @@ body.share-view .main { overflow: hidden; }
 
   /* 移动端隐藏次要按钮（看视频、换源），保留队列入口 */
   #videoBtn, #switchSrcBtn { display: none; }
+  /* 队列按钮：与播放键统一为圆形（桌面是 .btn.sm 圆角矩形，两种形状并排很突兀） */
   #queueBtn {
     font-size: 0;
     width: var(--touch);
     min-width: var(--touch);
     height: var(--touch);
     padding: 0;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    background: var(--bg-card);
     display: inline-flex;
     align-items: center;
     justify-content: center;
   }
-  /* queueBtn 图标改为 HTML 内 SVG */
+  /* mini 条底部进度细线：手机上没有进度条，用 2px 线表达播放进度 */
+  .player::after {
+    content: '';
+    position: absolute; left: 0; bottom: 0;
+    height: 2px; width: var(--mini-progress, 0%);
+    background: var(--accent);
+    transition: width .3s linear;
+    pointer-events: none;
+  }
 
   /* ---- 弹层适配 ---- */
   .modal { max-height: 85dvh; }
@@ -3289,7 +3393,17 @@ body.share-view .main { overflow: hidden; }
   /* 搜索建议宽度适配 */
   .search-suggest { right: 0; }
 
-  /* 歌词全屏页：移动端改为上下布局 */
+  /* ---- 弹层内控件：补足触控高度（设置面板里一堆 28px 小按钮）---- */
+  .modal-mask { padding: 12px; }
+  .modal.settings-modal .modal-content { padding: 20px 16px 0; max-height: 86dvh; }
+  .settings-row .btn.sm,
+  .prompt-actions .btn.sm { min-height: 40px; padding: 0 14px; }
+  .theme-opt, .font-opt { min-height: 40px; }
+  .palette-fold-btn { min-height: 40px; }
+  /* 队列抽屉 Tab */
+  .qd-tab { min-height: 40px; }
+
+  /* ---- 歌词全屏页：移动端改为上下布局 ---- */
   .lp-main { flex-direction: column; overflow-y: auto; }
   .lp-cover-side {
     flex: 0 0 auto; flex-direction: row; padding: 16px 20px 12px;
@@ -3307,6 +3421,46 @@ body.share-view .main { overflow: hidden; }
   }
   .lp-line { font-size: 14px; padding: 8px 8px; }
   .lp-line.active { font-size: 16px; }
+  /* 歌词页控件触控尺寸：收起 32px、上下首 38px → 40px */
+  .lp-close-btn { width: 40px; height: 40px; }
+  .lp-ctrl-btn { width: 40px; height: 40px; }
+  /* 【坑】.lp-bg 默认 background-color: transparent（依赖主题变量 --theme-lyrics-bg）。
+     未启用主题时整层透明，底部 Tab 栏与 mini 条会从歌词页下方透出来
+     （2026-12-08 截图确认）。移动端强制不透明底色。 */
+  .lyrics-panel { background: var(--bg); }
+  .lp-bg { background-color: var(--bg); }
+  /* 【坑】.lp-like-row 桌面是 3 列 grid（repeat(3, auto)），390px 下每列只剩 ~100px，
+     「歌单/歌词/背景」被挤成竖排折行。移动端改为 flex 流式，按钮横向排布。 */
+  .lp-like-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .lp-action-btn {
+    padding: 0 14px;
+    min-height: 40px;
+    font-size: 13px;
+    white-space: nowrap;
+    display: inline-flex; align-items: center; gap: 4px;
+  }
+  .lp-action-btn.like-btn { font-size: 16px; padding: 0 12px; }
+  /* 【坑】歌词页是 fixed inset:0 的全屏层（z-index:130），本应盖住底部 Tab 栏。
+     之前 lp-controls 底部的渐变背景是 transparent，Tab 栏从下方透出来、
+     看起来像"控制条被 Tab 栏盖住"，且进度条右端时间溢出视口。
+     修法：控制条用不透明底色 + 收紧左右内边距，不额外给 Tab 栏留位。 */
+  .lp-controls {
+    gap: 8px;
+    padding: 10px 14px calc(14px + var(--safe-bottom));
+    background: rgba(0, 0, 0, .55);
+  }
+  .lp-progress { min-width: 0; gap: 6px; }
+  .lp-time { min-width: 30px; font-size: 11px; flex: 0 0 auto; }
+  .lp-seek { min-width: 0; }
+  /* 歌词区底部留白加大，避免最后一行被控制条遮住 */
+  .lp-body { padding-bottom: 56px; }
 
   /* 移动端隐藏顶栏 userName（已改为头像，无需额外隐藏） */
   #helpBtn { display: none; }
