@@ -12,7 +12,7 @@
  * 抖动时未缓存的 chunks 返回 503，ES module 链断裂导致整页死页。
  */
 
-const CACHE_VERSION = 'wemusic-v16';
+const CACHE_VERSION = 'wemusic-v17';
 // 页面引用带 ?v=<构建戳> 的静态资源（绕过 CF 的 4 小时浏览器缓存），
 // 而预缓存按无参数 URL 存储；match 时忽略查询串才能命中已有缓存。
 const IGNORE_SEARCH = { ignoreSearch: true };
@@ -209,6 +209,11 @@ async function cacheFirst(request, cacheName) {
 // 注意 cache:'no-cache'：CF 的 Browser Cache TTL 会把 JS 的 max-age 改写成
 // 4 小时，若用默认缓存语义，"网络优先"实际拿到的是浏览器 HTTP 缓存里的
 // 旧资源，导致部署后最长 4 小时无法更新。强制每次与服务器 revalidate（304 很快）。
+//
+// ⚠️ 回退必须校验版本：入口模块（app.js / login.js）内部 import 的 chunk 带
+// 内容 hash。若回退到旧版入口，它引用的旧 chunk 已被构建产物替换 → 404 →
+// ES module 链断裂 → 页面框架正常但 init() 永不执行（表现为「能登录但无数据」）。
+// 企业安全客户端（IOA）拦截或挂起 fetch 时正好会走到这条回退路径。
 async function networkFirst(request, cacheName) {
   try {
     const response = await fetch(request, { cache: 'no-cache' });
@@ -218,9 +223,34 @@ async function networkFirst(request, cacheName) {
     }
     return response;
   } catch {
+    const url = new URL(request.url);
+    const isEntry = /^\/dist\/(app|login)\.js$/.test(url.pathname);
     const cache = await caches.open(cacheName);
     const cached = await cache.match(request, IGNORE_SEARCH);
-    return cached || new Response('网络不可用', { status: 503, headers: { 'Content-Type': 'text/plain;charset=utf-8' } });
+    if (!cached) {
+      return new Response('网络不可用', { status: 503, headers: { 'Content-Type': 'text/plain;charset=utf-8' } });
+    }
+    if (!isEntry) return cached;
+
+    // 入口模块：确认缓存版本引用的 chunk 都还在预缓存清单里，否则视为过期。
+    // 过期就返回 503 让页面走正常失败路径，而不是给出一个必然断裂的旧模块。
+    try {
+      const body = await cached.clone().text();
+      const manifestRes = await fetch('/dist/sw-precache.json', { cache: 'no-store' });
+      if (!manifestRes.ok) return cached; // 拿不到清单时保守放行
+      const { files } = await manifestRes.json();
+      const available = new Set(Array.isArray(files) ? files : []);
+      const refs = [...body.matchAll(/chunks\/[A-Za-z0-9_-]+-[A-Za-z0-9_-]+\.js/g)].map((m) => `/dist/${m[0]}`);
+      const missing = refs.filter((r) => !available.has(r));
+      if (missing.length) {
+        console.warn('[sw] 缓存的入口模块已过期，引用了不存在的 chunk:', missing.join(', '));
+        return new Response('入口模块已过期，请刷新重试', {
+          status: 503,
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        });
+      }
+    } catch { return cached; }
+    return cached;
   }
 }
 

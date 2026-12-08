@@ -85,10 +85,13 @@
   // 但一个数据请求都不发」。此时任何写在 app.js 内部的兜底都不会运行，因此必须由本经典
   // 脚本（早于 module 加载、不受 module 求值影响）检测并恢复。
   //
-  // 判据：app.js 正常执行会设置 window.__state；未设置即说明模块中断。
+  // 判据：main.js 在 init() 真正开始时设置 window.__wmInitStarted。
+  // 不能用 window.__state —— 它在 init() 之前就赋值了，无法反映 init 是否执行，
+  // 会把「未登录正常跳转」误判成中断并重复插入入口模块（导致接口重复请求）。
   if (location.pathname !== '/login.html' && !location.pathname.endsWith('/login.html')) {
     setTimeout(function () {
-      if (window.__state) return; // 正常路径，无需干预
+      if (window.__wmInitStarted) return; // init 已启动，无需干预
+      if (location.pathname.indexOf('login.html') >= 0) return; // 已跳转登录页
       origWarn.call(console, '[boot-guard] 检测到 app.js 模块求值中断，尝试恢复');
       // 不带查询串：SW 预缓存按无参数 URL 存储，带参数会绕过缓存且可能被当成另一个模块。
       // 同一 URL 的 module 重复插入不会重新求值，因此先移除已有入口再插入。
@@ -99,6 +102,6 @@
       s.src = '/dist/app.js';
       s.onerror = function () { origWarn.call(console, '[boot-guard] 恢复失败'); };
       document.head.appendChild(s);
-    }, 2500);
+    }, 3000);
   }
 })();

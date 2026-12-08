@@ -173,6 +173,9 @@ let _initStarted = false; // 幂等：兜底重试不得与正常路径重复执
 async function init() {
   if (_initStarted) return;
   _initStarted = true;
+  // 供 log-shim.js 的 boot-guard 判断 init 是否真的启动过。
+  // 不能用 window.__state：它在 init() 之前就赋值了，无法反映 init 是否执行。
+  window.__wmInitStarted = true;
   // 诊断日志：启动时的登录态快照（不打印 token 内容）
   console.log(`[init] 启动 user=${Auth.user?.username || '(null)'} id=${Auth.user?.id ?? '-'} token存在=${!!Auth.token} href=${location.pathname}`);
 
