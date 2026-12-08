@@ -79,6 +79,14 @@
   safeOn(window, 'beforeunload', function () { flush(true); });
   safeOn(window, 'pagehide', function () { flush(true); });
 
+  // ---- 凭证诊断探针（临时）----
+  // 上报本页实际携带的 Cookie / Bearer 情况，用于定位手机端登录态被链路剥离的问题。
+  // 服务端 /api/diag/credentials 只记录「有没有」，不记录值。
+  try {
+    var probeUrl = '/api/diag/credentials?_t=' + Date.now() + '&p=' + encodeURIComponent(location.pathname);
+    fetch(probeUrl, { credentials: 'same-origin', cache: 'no-store' }).catch(function () {});
+  } catch (e) { /* 诊断失败不影响页面 */ }
+
   // ---- 模块求值中断兜底 ----
   // 背景：app.js 是 ES module，若其顶层在 init() 之前抛错（企业安全客户端注入的钩子、
   // 元素缺失等），整个模块求值中断，init() 永不执行 —— 表现为「页面能打开、能登录，

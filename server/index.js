@@ -135,6 +135,25 @@ app.get('/api/ping', async (req, res) => {
 app.get('/api/health', (req, res) => res.json({ ok: true }));
 
 // ============================================================
+// 诊断端点：记录客户端实际携带的凭证（排查手机端登录态问题用）
+// 不返回任何敏感值，只返回「有没有」，用于定位 Cookie/头是否被链路剥离。
+// ============================================================
+app.get('/api/diag/credentials', (req, res) => {
+  const cookieHeader = req.headers.cookie || '';
+  const hasSessionCookie = cookieHeader.includes('wemusic_session=');
+  const auth = req.headers.authorization || '';
+  const via = req.headers['cf-ray'] ? 'cf' : 'direct';
+  const ua = (req.headers['user-agent'] || '').slice(0, 60);
+  console.log(
+    `[diag] credentials via=${via} ip=${req.headers['cf-connecting-ip'] || req.socket.remoteAddress} ` +
+    `hasCookieHeader=${!!cookieHeader} hasSessionCookie=${hasSessionCookie} ` +
+    `cookieNames=${cookieHeader.split(';').map((c) => c.split('=')[0].trim()).filter(Boolean).join('|') || '(none)'} ` +
+    `hasAuthHeader=${!!auth} ua=${ua}`
+  );
+  res.json({ ok: true, hasSessionCookie, hasAuthHeader: !!auth });
+});
+
+// ============================================================
 // 分享元数据（无须登录，根据 song_mid / album_mid 返回歌名/歌手/封面）
 // ============================================================
 app.get('/api/share/meta', (req, res) => {
