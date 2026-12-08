@@ -1,7 +1,87 @@
 // ---------------- 工具函数 ----------------
 import * as offline from './offlineCache.js';
 
-export const $ = (id) => document.getElementById(id);
+/**
+ * 缺失元素的空替身：任何属性读写与方法调用都不抛错。
+ *
+ * 背景：项目里有 110+ 处 `$('id').onclick = fn`、以及大量
+ * `$('id').classList.add(...)`、`$('id').focus()` 这类调用。元素缺失时
+ * getElementById 返回 null，任何属性访问都会立即抛 TypeError，
+ * 中断调用链 —— 若是模块顶层或 init*() 内，会连带中断 main.js 求值，
+ * 使 init() 永不执行（表现为「页面能打开、能登录，但无任何数据请求」）。
+ *
+ * 用 Proxy 让替身吸收所有属性赋值、读取与方法调用，避免逐处改造：
+ *  - 赋值：静默成功
+ *  - 读取：已知 DOM 属性返回安全空值，未知属性返回一个「安全空函数」
+ *    （调用它返回自身，因此链式调用也不会抛错）
+ *  - classList / style / dataset：返回自身，支持 contains()/add()/width 赋值
+ */
+const _safeFn = () => NULL_EL;
+const NULL_EL = new Proxy(_safeFn, {
+  get(_t, prop) {
+    if (prop === Symbol.toPrimitive) return () => '';
+    if (prop === 'then') return undefined;          // 避免被当成 thenable
+    if (prop === Symbol.iterator) return undefined;
+    switch (prop) {
+      case 'style':
+      case 'dataset':
+      case 'parentNode':
+      case 'parentElement':
+        return NULL_EL;                              // 链式访问继续吸收
+      case 'classList':
+        // contains/toggle/remove 必须返回 falsy：
+        // 业务里大量 `if ($('x').classList.contains('show'))`，
+        // 若返回真值会把「元素不存在」误判成「面板已打开」。
+        return NULL_CLASS_LIST;
+      case 'value':
+      case 'textContent':
+      case 'innerHTML':
+      case 'innerText':
+      case 'className':
+      case 'id':
+      case 'src':
+      case 'href':
+        return '';
+      case 'checked':
+      case 'disabled':
+      case 'hidden':
+      case 'selected':
+        return false;
+      case 'length':
+      case 'offsetWidth':
+      case 'offsetHeight':
+      case 'clientWidth':
+      case 'clientHeight':
+      case 'scrollTop':
+      case 'scrollHeight':
+        return 0;
+      default:
+        return _safeFn;                              // 未知属性 → 可调用的空函数
+    }
+  },
+  set() { return true; },               // 赋值静默成功
+  apply() { return NULL_EL; },          // 当函数调用返回自身
+  has() { return false; },
+});
+
+// classList 替身：读操作返回 falsy，写操作静默成功
+const NULL_CLASS_LIST = {
+  add() {}, remove() {}, toggle() {}, replace() {},
+  contains() { return false; },
+  get length() { return 0; },
+};
+
+/**
+ * 取元素。元素不存在时返回 NULL_EL 而非 null：
+ * 读取返回安全的空值、赋值静默成功、方法调用返回自身，从而不会中断调用链。
+ *
+ * 注意：需要严格判空的逻辑请用 `document.getElementById(id)` 显式判断，
+ * 或用 `isMissing(el)`。
+ */
+export const $ = (id) => document.getElementById(id) || NULL_EL;
+
+/** 判断 $() 是否拿到了真实元素（NULL_EL 不是真 DOM 节点） */
+export const isMissing = (el) => !el || el === NULL_EL;
 
 /**
  * 容错注册事件监听。
