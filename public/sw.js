@@ -39,8 +39,6 @@ const PRECACHE_URLS = [
   '/js/log-shim.js',
   '/js/net-failover.js',
   '/manifest.json',
-  '/icons/icon-192.svg',
-  '/icons/icon-512.svg',
 ];
 
 // ---- 安装：合并基础清单与构建产物清单，逐文件缓存，避免单个失败导致全部失败 ----
