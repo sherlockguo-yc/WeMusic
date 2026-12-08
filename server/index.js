@@ -220,7 +220,9 @@ app.get('/sw.js', (req, res) => {
 
 // 管理面板：独立路由 /admin，由前端 SPA 检测 pathname 渲染管理视图
 app.get('/admin', (req, res) => {
-  res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
   res.sendFile('index.html', { root: PUBLIC_DIR });
 });
 
@@ -237,8 +239,18 @@ app.use((req, res, next) => {
 });
 app.use(express.static(PUBLIC_DIR, {
   setHeaders(res, filePath) {
-    // HTML / JS / CSS 禁止缓存，确保刷新后拿到最新前端
-    if (/\.(html|js|css)$/.test(filePath)) {
+    // HTML 是入口页面：必须 no-store。
+    // 背景：荣耀/百度内核在缺少 ETag 时会激进缓存 HTML，曾把 /login.html 缓存成
+    // index.html 的内容，导致打开登录页却渲染首页骨架、无法登录。
+    // no-cache 仍允许浏览器存储副本（配合启发式过期），no-store 才是彻底不存。
+    if (filePath.endsWith('.html')) {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
+      return;
+    }
+    // JS / CSS：文件名带内容 hash 或版本戳，no-cache 即可
+    if (/\.(js|css)$/.test(filePath)) {
       res.setHeader('Cache-Control', 'no-cache, must-revalidate');
     }
     // manifest 也禁用缓存
@@ -264,7 +276,10 @@ app.use((err, req, res, _next) => {
 // SPA fallback：非 API / 非文件请求一律返回 index.html
 // ============================================================
 app.get(/^\/(?!api\/|dist\/|assets\/|sw\.js)/, (req, res) => {
-  res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+  // 与 express.static 的 HTML 策略保持一致：入口页面一律不缓存
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
   res.sendFile('index.html', { root: PUBLIC_DIR });
 });
 
