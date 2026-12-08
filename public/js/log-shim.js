@@ -79,14 +79,6 @@
   safeOn(window, 'beforeunload', function () { flush(true); });
   safeOn(window, 'pagehide', function () { flush(true); });
 
-  // ---- 凭证诊断探针（临时）----
-  // 上报本页实际携带的 Cookie / Bearer 情况，用于定位手机端登录态被链路剥离的问题。
-  // 服务端 /api/diag/credentials 只记录「有没有」，不记录值。
-  try {
-    var probeUrl = '/api/diag/credentials?_t=' + Date.now() + '&p=' + encodeURIComponent(location.pathname);
-    fetch(probeUrl, { credentials: 'same-origin', cache: 'no-store' }).catch(function () {});
-  } catch (e) { /* 诊断失败不影响页面 */ }
-
   // ---- 模块求值中断兜底 ----
   // 背景：app.js 是 ES module，若其顶层在 init() 之前抛错（企业安全客户端注入的钩子、
   // 元素缺失等），整个模块求值中断，init() 永不执行 —— 表现为「页面能打开、能登录，
@@ -96,10 +88,14 @@
   // 判据：main.js 在 init() 真正开始时设置 window.__wmInitStarted。
   // 不能用 window.__state —— 它在 init() 之前就赋值了，无法反映 init 是否执行，
   // 会把「未登录正常跳转」误判成中断并重复插入入口模块（导致接口重复请求）。
-  if (location.pathname !== '/login.html' && !location.pathname.endsWith('/login.html')) {
+  //
+  // 仅在首页生效：登录页加载的是 login.js，且部分浏览器（荣耀/百度内核）会在
+  // login.html 上预取首页的 app.js 与其 chunks，此时若插入口模块会与登录页逻辑冲突。
+  var isLoginPage = location.pathname === '/login.html' || location.pathname.endsWith('/login.html');
+  if (!isLoginPage) {
     setTimeout(function () {
       if (window.__wmInitStarted) return; // init 已启动，无需干预
-      if (location.pathname.indexOf('login.html') >= 0) return; // 已跳转登录页
+      if (location.pathname.indexOf('login.html') >= 0) return; // 期间已跳转登录页
       origWarn.call(console, '[boot-guard] 检测到 app.js 模块求值中断，尝试恢复');
       // 不带查询串：SW 预缓存按无参数 URL 存储，带参数会绕过缓存且可能被当成另一个模块。
       // 同一 URL 的 module 重复插入不会重新求值，因此先移除已有入口再插入。

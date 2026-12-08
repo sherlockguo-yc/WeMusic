@@ -239,6 +239,13 @@ async function loadLikes() {
 // 初始化必须执行：即使本模块顶层某处抛错（企业安全客户端注入的钩子、
 // 元素缺失等），也要保证数据加载链路被触发 —— 否则表现为「页面能打开但无任何数据」。
 function boot() {
+  // 登录页保护：部分浏览器（荣耀/百度内核）会在 login.html 上预取并执行首页的
+  // app.js 及其 chunks。此时 init() 会渲染首页视图、覆盖掉登录表单，
+  // 表现为「打开登录页却看到首页空数据、无法登录」。登录页一律交给 login.js。
+  if (location.pathname === '/login.html' || location.pathname.endsWith('/login.html')) {
+    console.warn('[main] 当前在登录页，跳过首页初始化');
+    return;
+  }
   init().catch((e) => {
     console.error('[init] 致命错误:', e.message);
     const main = document.getElementById('main');
