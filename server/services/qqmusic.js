@@ -198,12 +198,38 @@ function deduplicateByAlbum(songs, mode = 'name+singer') {
   return result;
 }
 
-/** 完整搜索：QQ 音乐网页/客户端搜索接口（DoSearchForQQMusicDesktop 已失效，返回空） */
-async function fullSearch(keyword, num = 30, { timeout } = {}) {
+/**
+ * 完整搜索：QQ 音乐网页/客户端搜索接口。
+ *
+ * 【2026-12-08 实测】该端点（soso/fcgi-bin/search_for_qq_cp）对无签名请求已失效：
+ * 返回 HTTP 500 + 空响应体，且**挂 5 秒才超时**——单次调用就把搜索页和推荐页
+ * 拖到 5 秒以上。
+ *
+ * 处理：默认 1.5 秒硬超时快速失败，由 smartbox 兜底。
+ * 可选熔断（circuit=true，仅搜索页这条对延迟敏感的路径启用）：请求失败后
+ * 10 分钟内直接跳过该端点，避免每次搜索都白等一次超时。
+ *
+ * 【为什么熔断默认关闭】熔断状态是模块级共享的，一旦打开会跳过所有后续调用——
+ * 包括单元测试里 stub 掉 fetch 的 mock 场景（mock 本可返回有效数据，却被判为
+ * 端点不可用，2026-12-08 实测导致 fill-album-mids 测试失败）。后台批量任务
+ * （lookupAlbumMid）不应被熔断影响，因此只在调用方显式要求时才启用。
+ */
+let _fullSearchDownUntil = 0;
+const FULL_SEARCH_COOLDOWN = 10 * 60 * 1000;
+
+async function fullSearch(keyword, num = 30, { timeout, circuit = false } = {}) {
+  if (circuit && Date.now() < _fullSearchDownUntil) return { songs: [], singer: null };
   const url =
     'https://c.y.qq.com/soso/fcgi-bin/search_for_qq_cp?' +
     new URLSearchParams({ w: keyword, n: String(num), format: 'json', p: '1' }).toString();
-  const json = await getJSON(url, { timeout });
+  let json;
+  try {
+    json = await getJSON(url, { timeout: timeout || 1500 });
+  } catch {
+    // 超时 / 网络异常 / HTTP 500：该端点当前不可用
+    if (circuit) _fullSearchDownUntil = Date.now() + FULL_SEARCH_COOLDOWN;
+    return { songs: [], singer: null };
+  }
   const list = json?.data?.song?.list || [];
   const songs = list.map((s) => normalizeSong({
     mid: s.songmid,
@@ -230,7 +256,8 @@ async function fullSearch(keyword, num = 30, { timeout } = {}) {
  */
 export async function searchSongs(keyword) {
   const [full, sb] = await Promise.all([
-    fullSearch(keyword).catch(() => ({ songs: [], singer: null })),
+    // circuit: true —— 用户主动搜索对延迟敏感，端点失效后不再每次白等一次超时
+    fullSearch(keyword, 30, { circuit: true }).catch(() => ({ songs: [], singer: null })),
     smartbox(keyword).catch(() => ({ songs: [], singer: null })),
   ]);
 
@@ -331,22 +358,38 @@ export async function findSingerMid(name) {
 }
 
 /**
- * 推荐专用轻量搜索：仅通过歌名匹配歌手 → 直接拉取该歌手歌曲。
- * 跳过 fullSearch/smartbox 的冗余联想，比 searchSongs 快 2-3 倍。
+ * 推荐专用：按歌手名取该歌手的歌曲列表。
+ *
+ * 【2026-12-08 实测】原实现依赖 DoSearchForQQMusicDesktop，该端点对无签名请求
+ * 已全面封禁 —— singer.list / song.list / songlist.list / item_song.list
+ * 全部恒为空数组（req.code 仍是 0，不报错），导致推荐页「歌手深度挖掘」这条腿
+ * 长期返回 0 首。改用 smartbox（唯一仍可用的搜索端点）取 mid，再拉歌手歌曲。
+ *
+ * @param {string} name 歌手名
+ * @param {number} num 拉取歌曲数
  */
-export async function searchSongsForRecommend(name) {
-  const data = await musicu('music.search.SearchCgiService', 'DoSearchForQQMusicDesktop', {
-    query: name, num: 5,
-  });
-  const body = data?.body || data?.req || data;
-
-  const singer = (body?.singer?.list || []).find(
-    (s) => s.name && s.name.toLowerCase() === name.toLowerCase()
-  ) || (body?.singer?.list || [])[0];
+export async function searchSongsForRecommend(name, num = 100) {
+  const url =
+    'https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg?format=json&utf8=1&key=' +
+    encodeURIComponent(name);
+  let items = [];
+  try {
+    const json = await getJSON(url, { timeout: 3000 });
+    items = json?.data?.singer?.itemlist || [];
+  } catch {
+    return { songs: [], total: 0, singer: null };
+  }
+  // 优先精确同名，否则首个候选（smartbox 首个候选可能是"包含关键词"的怪异艺人名）
+  const singer =
+    items.find((s) => s.name && s.name.toLowerCase() === name.toLowerCase()) || items[0];
 
   if (singer && singer.mid) {
-    const res = await getSingerSongs(singer.mid, 100, 0);
-    return { songs: res.songs || [], total: res.total || 0, singer };
+    try {
+      const res = await getSingerSongs(singer.mid, num, 0);
+      return { songs: res.songs || [], total: res.total || 0, singer };
+    } catch {
+      return { songs: [], total: 0, singer: null };
+    }
   }
   return { songs: [], total: 0, singer: null };
 }

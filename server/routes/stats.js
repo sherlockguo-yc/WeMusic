@@ -901,8 +901,53 @@ function computeArtistWeights(songScores) {
   return [...result.entries()].sort((a, b) => b[1] - a[1]);
 }
 
+// ============================================================
+// 推荐结果缓存
+// ============================================================
+// 【为什么需要】/recommend 每次请求都重跑完整算法 + 7 个外网搜索（3 歌手 + 3 风格种子
+// + 1 榜单），实测 5.2 秒，且热请求完全不缓存。结果里还有 shuffle()，
+// 导致用户每次切回「为你推荐」都要等 5 秒、顺序还每次都变。
+//
+// 【失效策略】用「行为指纹」而非纯 TTL：指纹覆盖推荐算法依赖的全部四类输入
+// （播放记录 / 红心 / 收藏 / 歌单），任一变化即自动重算；指纹不变则复用，
+// 因此用户听歌后推荐会立刻更新，不听歌时一直复用。TTL 只是兜底上限。
+const REC_CACHE = new Map(); // uid -> { payload, fingerprint, ts }
+const REC_TTL = 30 * 60 * 1000;       // 兜底：30 分钟后重算（外网候选池可能已更新）
+const REC_CACHE_MAX = 200;
+
+/** 推荐算法依赖的用户行为指纹：四类输入的条数 + 最新时间戳 */
+function recommendFingerprint(uid) {
+  const row = db.prepare(`
+    SELECT
+      (SELECT COUNT(*) FROM play_logs WHERE user_id=?) AS plays,
+      (SELECT MAX(played_at) FROM play_logs WHERE user_id=?) AS last_play,
+      (SELECT COUNT(*) FROM likes WHERE user_id=?) AS likes,
+      (SELECT MAX(liked_at) FROM likes WHERE user_id=?) AS last_like,
+      (SELECT COUNT(*) FROM favorites WHERE user_id=?) AS favs,
+      (SELECT COUNT(*) FROM songs s JOIN playlists p ON s.playlist_id=p.id WHERE p.user_id=?) AS pl_songs,
+      (SELECT COUNT(*) FROM blocked_sources WHERE user_id=? AND source_type='song') AS blocked
+  `).get(uid, uid, uid, uid, uid, uid, uid);
+  return JSON.stringify(row);
+}
+
 router.get('/recommend', async (req, res) => {
   const uid = req.user.id;
+  const offset = Math.max(0, parseInt(req.query.offset) || 0);
+  const limit = Math.min(50, Math.max(1, parseInt(req.query.limit) || 20));
+
+  // ---- 缓存命中：指纹一致且未超 TTL，直接按分页切片返回 ----
+  const fp = recommendFingerprint(uid);
+  const hit = REC_CACHE.get(uid);
+  if (hit && hit.fingerprint === fp && Date.now() - hit.ts < REC_TTL) {
+    const page = hit.payload.full.slice(offset, offset + limit);
+    return res.json({
+      ...hit.payload.meta,
+      songs: page,
+      total: hit.payload.full.length,
+      hasMore: offset + limit < hit.payload.full.length,
+      cached: true,
+    });
+  }
 
   // ---- Step 1: 计算兴趣分数 ----
   const songScores = computeSongScores(uid);
@@ -1019,21 +1064,31 @@ router.get('/recommend', async (req, res) => {
   const full = [...high, ...mid]
     .map(({ _candidateScore, _source, ...s }) => s);
 
-  // 分页：默认每页 20 首
-  const offset = Math.max(0, parseInt(req.query.offset) || 0);
-  const limit  = Math.min(50, Math.max(1, parseInt(req.query.limit) || 20));
-  const page   = full.slice(offset, offset + limit);
-
-  res.json({
-    songs: page,
-    total: full.length,
-    hasMore: offset + limit < full.length,
+  // ---- 写入缓存：整份候选池存一份，后续翻页/切回页面都按 offset 切片 ----
+  // 顺序在此刻定稿，缓存期内翻页顺序稳定（解决"每次切回来顺序都变"的观感问题）。
+  const meta = {
     artists: topArtists,
     reason: topArtists.length ? 'interest_model' : 'cold_start',
     _stats: {
       song_signals: songScores.size,
       top_artists: artistWeights.slice(0, 6).map(([n, s]) => ({ name: n, score: Math.round(s * 10) / 10 })),
     },
+  };
+  REC_CACHE.set(uid, { payload: { full, meta }, fingerprint: fp, ts: Date.now() });
+  if (REC_CACHE.size > REC_CACHE_MAX) {
+    const overflow = REC_CACHE.size - REC_CACHE_MAX;
+    let n = 0;
+    for (const k of REC_CACHE.keys()) { if (n++ >= overflow) break; REC_CACHE.delete(k); }
+  }
+
+  const page = full.slice(offset, offset + limit);
+
+  res.json({
+    songs: page,
+    total: full.length,
+    hasMore: offset + limit < full.length,
+    ...meta,
+    cached: false,
   });
 });
 
