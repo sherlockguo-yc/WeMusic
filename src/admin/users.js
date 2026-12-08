@@ -1,6 +1,6 @@
 // 用户管理 Tab（含归档用户）
 import { api } from '../api.js';
-import { esc, toast, uiConfirm, uiPrompt, uiChoice, fmtTime } from '../utils.js';
+import { esc, toast, uiConfirm, uiPrompt, uiChoice, fmtTime, safeOn } from '../utils.js';
 import { refreshCachedRole } from '../admin-panel.js';
 import { state } from '../state.js';
 
@@ -77,14 +77,14 @@ function ensureNotesModal() {
 
   const cancel = () => { notesModalEl.style.display = 'none'; };
   notesModalEl.querySelector('#notesCancel').onclick = cancel;
-  notesModalEl.addEventListener('click', (e) => {
+  safeOn(notesModalEl, 'click', (e) => {
     if (e.target === notesModalEl) cancel();
   });
 
   // 字数统计
   const input = notesModalEl.querySelector('#notesInput');
   const charCount = notesModalEl.querySelector('#notesCharCount');
-  input.addEventListener('input', () => {
+  safeOn(input, 'input', () => {
     charCount.textContent = `${input.value.length} / 500`;
   });
 }

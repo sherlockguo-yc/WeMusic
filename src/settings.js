@@ -1,5 +1,5 @@
 // ---------------- 主题、设置面板、Sleep Timer、侧边栏拖拽 ----------------
-import { $, toast, debounce, esc } from './utils.js';
+import { $, toast, debounce, esc, safeOn } from './utils.js';
 import { Auth, api } from './api.js';
 import { state } from './state.js';
 
@@ -934,7 +934,7 @@ export function applyTheme(theme) {
   // 切换配色方案后重新应用色板强调色
   applyPalette(localStorage.getItem('wemusic_palette') || 'green');
 }
-mq.addEventListener('change', () => {
+safeOn(mq, 'change', () => {
   if ((localStorage.getItem('wemusic_theme') || 'light') === 'system') applyTheme('system');
 });
 applyTheme(localStorage.getItem('wemusic_theme') || 'light');
@@ -1490,12 +1490,12 @@ export function initSettings() {
   $('userAvatarWrap').onclick = openSettings;
   $('settingsClose').onclick = () => $('settingsModal').classList.remove('show');
   // 主题选择器
-  $('chooseThemeBtn')?.addEventListener('click', openThemeSelector);
+  safeOn($('chooseThemeBtn'), 'click', openThemeSelector);
   $('themeSelectorClose').onclick = () => $('themeSelectorModal').classList.remove('show');
   $('themeSelectorModal').onclick = (e) => { if (e.target.id === 'themeSelectorModal') $('themeSelectorModal').classList.remove('show'); };
   $('themeApplyBtn').onclick = _applySelectedTheme;
   $('themeCancelBtn').onclick = () => $('themeSelectorModal').classList.remove('show');
-  $('themeNewCustomBtn')?.addEventListener('click', () => { $('themeSelectorModal').classList.remove('show'); openThemeEditor(); });
+  safeOn($('themeNewCustomBtn'), 'click', () => { $('themeSelectorModal').classList.remove('show'); openThemeEditor(); });
 
   // 智能切换 toggle
   const smartToggle = $('smartThemeToggle');
@@ -1538,8 +1538,8 @@ export function initSettings() {
     toast('主题已导出');
   };
   // 导入主题
-  $('themeImportBtn').addEventListener('click', () => $('themeImportFile').click());
-  $('themeImportFile').addEventListener('change', async (e) => {
+  safeOn($('themeImportBtn'), 'click', () => $('themeImportFile').click());
+  safeOn($('themeImportFile'), 'change', async (e) => {
     const file = e.target.files[0];
     if (!file) return;
     try {
@@ -1564,17 +1564,17 @@ export function initSettings() {
   ['editBgType', 'editBgValue', 'editAccent', 'editAccentText', 'editFont', 'editPlayer', 'editCard',
    'editSidebar', 'editDecorations', 'editLyrics', 'editScrollbar', 'editRow'].forEach((id) => {
     const el = $(id);
-    if (el) el.addEventListener('input', _updatePreview);
+    if (el) safeOn(el, 'input', _updatePreview);
   });
   // 背景类型切换：显示/隐藏上传按钮
-  $('editBgType').addEventListener('change', () => {
+  safeOn($('editBgType'), 'change', () => {
     const isImage = $('editBgType').value === 'image';
     $('editBgUploadBtn').style.display = isImage ? '' : 'none';
     $('editBgFile').style.display = 'none';
     _updatePreview();
   });
-  $('editBgUploadBtn').addEventListener('click', () => $('editBgFile').click());
-  $('editBgFile').addEventListener('change', async (e) => {
+  safeOn($('editBgUploadBtn'), 'click', () => $('editBgFile').click());
+  safeOn($('editBgFile'), 'change', async (e) => {
     const file = e.target.files[0];
     if (!file) return;
     if (file.size > 10 * 1024 * 1024) return toast('图片不能超过 10MB');

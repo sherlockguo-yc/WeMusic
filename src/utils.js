@@ -3,6 +3,33 @@ import * as offline from './offlineCache.js';
 
 export const $ = (id) => document.getElementById(id);
 
+/**
+ * 容错注册事件监听。
+ *
+ * 背景：部分企业安全客户端（如腾讯 IOA）会向页面注入 jshost 钩子，
+ * 在 addEventListener 注册特定事件时抛错（实测 `addEL_hook` 抛 GETJSURL）。
+ * 若事件绑定直接写在模块顶层且未捕获，异常会中断整个模块求值，
+ * 导致后续 init() 永不执行 —— 表现为「页面能打开、能登录，但一个数据请求都不发」。
+ *
+ * 因此模块顶层的事件绑定应走本函数：绑定失败只告警，不阻断初始化。
+ *
+ * @param {EventTarget} target
+ * @param {string} type
+ * @param {EventListener} handler
+ * @param {boolean|AddEventListenerOptions} [options]
+ * @returns {boolean} 是否绑定成功
+ */
+export function safeOn(target, type, handler, options) {
+  if (!target || typeof target.addEventListener !== 'function') return false;
+  try {
+    target.addEventListener(type, handler, options);
+    return true;
+  } catch (e) {
+    console.warn(`[safeOn] 绑定 ${type} 失败（可能被安全客户端注入的钩子拦截）: ${e && e.message}`);
+    return false;
+  }
+}
+
 // Lucide SVG 图标（放在 utils.js 避免被 manualChunks 拆分到独立 chunk 时出现 TDZ 错误）
 // 注意：这里的"播放/暂停"图标用于"自动连播"开关，不是控制音乐播放
 export const PLAY_ICON  = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>';  // 自动连播已暂停 → 点击恢复
@@ -52,8 +79,9 @@ export async function refreshCacheBadges() {
 }
 
 // 缓存落盘变化后自动刷新角标（非浏览器环境如单测跳过注册，避免 window 未定义）
+// 用 safeOn：顶层绑定被安全客户端钩子打断会中断整个 utils chunk（所有模块都依赖它）。
 if (typeof window !== 'undefined') {
-  window.addEventListener('offline_cache_changed', () => { refreshCacheBadges().catch(() => {}); });
+  safeOn(window, 'offline_cache_changed', () => { refreshCacheBadges().catch(() => {}); });
 }
 
 // 不喜欢图标：空心（默认） / 实心（已不喜欢）
@@ -282,7 +310,7 @@ export function uiConfirm(message) {
       resolve(val);
     };
     const onKey = (e) => { if (e.key === 'Escape') done(false); };
-    document.addEventListener('keydown', onKey);
+    safeOn(document, 'keydown', onKey);
     $('promptOk').onclick = () => done(true);
     $('promptCancel').onclick = () => done(false);
     mask.onclick = (e) => { if (e.target === mask) done(false); };
@@ -330,7 +358,7 @@ export function uiChoice(title, message, options, currentValue = null) {
     const onKey = (e) => { if (e.key === 'Escape') done(null); };
     mask.querySelector('.choice-cancel').onclick = () => done(null);
     mask.onclick = (e) => { if (e.target === mask) done(null); };
-    document.addEventListener('keydown', onKey);
+    safeOn(document, 'keydown', onKey);
   });
 }
 
@@ -351,15 +379,15 @@ export function initGlobalTooltip() {
   _tipEl = document.createElement('div');
   _tipEl.style.cssText = 'display:none;position:fixed;z-index:9999;background:var(--bg-card);border:1px solid var(--border);border-radius:6px;padding:5px 10px;font-size:12px;color:var(--text);pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.15);white-space:nowrap';
   document.body.appendChild(_tipEl);
-  document.addEventListener('mouseover', (e) => {
+  safeOn(document, 'mouseover', (e) => {
     const el = e.target.closest('[data-tip]');
     if (!el) return;
     _tipEl.innerHTML = el.dataset.tip;
     _tipEl.style.display = 'block';
     const onMove = (ev) => { _tipEl.style.left = (ev.clientX + 12) + 'px'; _tipEl.style.top = (ev.clientY - 28) + 'px'; };
-    onMove(e); el.addEventListener('mousemove', onMove, { once: true });
+    onMove(e); safeOn(el, 'mousemove', onMove, { once: true });
     const hide = () => { _tipEl.style.display = 'none'; el.removeEventListener('mouseleave', hide); };
-    el.addEventListener('mouseleave', hide);
+    safeOn(el, 'mouseleave', hide);
   });
 }
 
@@ -481,7 +509,7 @@ export function setupScrollHint(modal) {
     hint.classList.toggle('hidden', !canScroll || atBottom);
   }
 
-  modal.addEventListener('scroll', check, { passive: true });
+  safeOn(modal, 'scroll', check, { passive: true });
   // 首次打开时检查（给渲染留时间）
   requestAnimationFrame(() => requestAnimationFrame(check));
 }

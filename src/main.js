@@ -3,7 +3,7 @@
 // <script>，在 index.html 中于本模块之前加载）完成，此处不需要再 import。
 import { Auth, api } from './api.js';
 import { state } from './state.js';
-import { $, initGlobalTooltip } from './utils.js';
+import { $, initGlobalTooltip, safeOn } from './utils.js';
 import { loadPlaylists, setActiveNav, initPlaylistUI } from './playlist-ui.js';
 import { initPlayer, restoreSession, renderMode } from './player.js';
 import { initQueue, loadHistory } from './queue.js';
@@ -52,7 +52,9 @@ initPlaylistUI();
 initStats();
 
 // 键盘快捷键
-document.addEventListener('keydown', (e) => {
+// 用 safeOn：企业安全客户端注入的钩子可能让 addEventListener 抛错，
+// 直接写在顶层会中断整个模块求值，导致下面的 init() 永不执行。
+safeOn(document, 'keydown', (e) => {
   const tag = (e.target.tagName || '').toLowerCase();
   const typing = tag === 'input' || tag === 'textarea' || e.target.isContentEditable === true;
   if (e.key === 'Escape') {
@@ -89,7 +91,6 @@ document.addEventListener('keydown', (e) => {
     if (state.current) { e.preventDefault(); import('./player.js').then(({ playPrev }) => playPrev()); }
   }
 });
-
 // ---- 全局路由历史（支持前进后退） ----
 // 关键：popstate 恢复视图时，视图内部会调 navPush()。此时不能用 pushState（会擦除前进历史），
 // 而应该用 replaceState 替换当前历史条目，保持前进栈完整。
@@ -143,14 +144,21 @@ async function restoreView(view, data) {
 // 顶栏前进后退按钮
 function updateNavArrows() {
   // 后退：history.length > 1（有历史可退）
-  document.getElementById('navBack').disabled = history.length <= 1;
-  document.getElementById('navFwd').disabled = false;
+  const back = document.getElementById('navBack');
+  const fwd = document.getElementById('navFwd');
+  if (back) back.disabled = history.length <= 1;
+  if (fwd) fwd.disabled = false;
 }
-document.getElementById('navBack').onclick = () => history.back();
-document.getElementById('navFwd').onclick = () => history.forward();
+// 元素缺失不应中断模块求值（与 safeOn 同一原则）
+const _navBack = document.getElementById('navBack');
+const _navFwd = document.getElementById('navFwd');
+if (_navBack) _navBack.onclick = () => history.back();
+if (_navFwd) _navFwd.onclick = () => history.forward();
 
 // 导航箭头由 navPush / popstate 分别更新，不再猴子补丁 history.pushState
-window.addEventListener('popstate', (e) => {
+// 用 safeOn：实测 IOA 的 jshost 钩子正是在注册 popstate 时抛 GETJSURL，
+// 未捕获会中断模块求值，使 init() 永不执行（页面能打开但无任何数据请求）。
+safeOn(window, 'popstate', (e) => {
   console.log('[nav] popstate:', e.state?.view, 'length:', history.length, 'current:', history.state?.view);
   // 离开管理面板时，移除 admin-view 样式（否则侧栏/顶栏会被隐藏）
   if (e.state?.view !== 'admin') document.body.classList.remove('admin-view');
@@ -161,7 +169,10 @@ window.addEventListener('popstate', (e) => {
 updateNavArrows();
 
 // 应用初始化
+let _initStarted = false; // 幂等：兜底重试不得与正常路径重复执行（否则接口重复请求）
 async function init() {
+  if (_initStarted) return;
+  _initStarted = true;
   // 诊断日志：启动时的登录态快照（不打印 token 内容）
   console.log(`[init] 启动 user=${Auth.user?.username || '(null)'} id=${Auth.user?.id ?? '-'} token存在=${!!Auth.token} href=${location.pathname}`);
 
@@ -222,8 +233,14 @@ async function loadLikes() {
   import('./ui.js').then(({ updateLikesCount, updateAlbumCount, updateNpLikeBtn }) => { updateLikesCount(); updateAlbumCount(); updateNpLikeBtn(); });
 }
 
-init().catch((e) => {
-  console.error('[init] 致命错误:', e.message);
-  const main = document.getElementById('main');
-  if (main) main.innerHTML = '<div class="empty">加载失败，请刷新页面重试</div>';
-});
+// 初始化必须执行：即使本模块顶层某处抛错（企业安全客户端注入的钩子、
+// 元素缺失等），也要保证数据加载链路被触发 —— 否则表现为「页面能打开但无任何数据」。
+function boot() {
+  init().catch((e) => {
+    console.error('[init] 致命错误:', e.message);
+    const main = document.getElementById('main');
+    if (main) main.innerHTML = '<div class="empty">加载失败，请刷新页面重试</div>';
+  });
+}
+
+boot();

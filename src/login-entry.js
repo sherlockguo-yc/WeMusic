@@ -1,3 +1,4 @@
+import { safeOn } from './utils.js';
 // 登录页入口
 // 注：全量日志持久化的 console monkey-patch 由 public/js/log-shim.js（经典
 // <script>，在 login.html 中于本模块之前加载）完成，此处不需要再 import。
@@ -68,7 +69,7 @@ function updateStrength(pwd) {
   strengthBar.style.width = ['0', '30%', '55%', '75%', '100%'][score];
   strengthBar.style.background = ['', '#e0556a', '#e08050', '#d4a017', '#2ab758'][score];
 }
-passwordEl.addEventListener('input', () => { if (mode === 'register') updateStrength(passwordEl.value); });
+safeOn(passwordEl, 'input', () => { if (mode === 'register') updateStrength(passwordEl.value); });
 
 async function submit() {
   const username = usernameEl.value.trim();
@@ -115,10 +116,10 @@ async function submit() {
 function show(msg, type = '') { msgEl.textContent = msg; msgEl.className = 'msg' + (type ? ' ' + type : ''); }
 
 submitBtn.onclick = submit;
-passwordEl.addEventListener('keydown', (e) => {
+safeOn(passwordEl, 'keydown', (e) => {
   if (e.key === 'Enter') { if (mode === 'register' && !confirmEl.value) { confirmEl.focus(); return; } submit(); }
 });
-usernameEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') passwordEl.focus(); });
-if (confirmEl) confirmEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
+safeOn(usernameEl, 'keydown', (e) => { if (e.key === 'Enter') passwordEl.focus(); });
+if (confirmEl) safeOn(confirmEl, 'keydown', (e) => { if (e.key === 'Enter') submit(); });
 
 render();

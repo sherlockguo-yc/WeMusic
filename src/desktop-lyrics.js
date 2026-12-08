@@ -1,5 +1,5 @@
 // ---------------- 桌面歌词（PiP 迷你窗口） ----------------
-import { $, esc, toast, PLAY_ICON, PAUSE_ICON, albumCover } from './utils.js';
+import { $, esc, toast, PLAY_ICON, PAUSE_ICON, albumCover, safeOn } from './utils.js';
 import { state } from './state.js';
 import { lyricsLines, loadLyrics } from './lyrics.js';
 
@@ -259,8 +259,8 @@ export async function openDesktopLyrics() {
       pipWindow.document.body.innerHTML = buildHTML(state.current);
       setThemeColor(pipWindow.document, pipWindow.document.querySelector('.dt-root.dt-light') ? 'light' : 'dark');
       pipWindow.document.documentElement.classList.add('ready');
-      pipWindow.addEventListener('pagehide', () => { cleanup(); });
-      pipWindow.addEventListener('resize', handleCoverResize);
+      safeOn(pipWindow, 'pagehide', () => { cleanup(); });
+      safeOn(pipWindow, 'resize', handleCoverResize);
       bindEvents(pipWindow.document);
       loadCover(pipWindow.document, state.current);
       // 封面模式 → 按封面比例调整窗口
@@ -389,7 +389,7 @@ function bindEvents(doc) {
   });
 
   // 点击面板外关闭
-  doc.addEventListener('click', e => {
+  safeOn(doc, 'click', e => {
     if (_settingsVisible && !e.target.closest('.dt-set-btn') && !e.target.closest('.dt-set-pop')) {
       _settingsVisible = false;
       doc.getElementById('dtPop')?.classList.remove('show');
@@ -398,7 +398,7 @@ function bindEvents(doc) {
 
   // 设置选项
   doc.querySelectorAll('.dtopt').forEach(btn => {
-    btn.addEventListener('click', () => {
+    safeOn(btn, 'click', () => {
       const s = btn.dataset.s, v = btn.dataset.v;
       const root = doc.querySelector('.dt-root');
       if (s === 'mode') {
@@ -585,8 +585,8 @@ function openPopup() {
   pipWindow = pop;
   loadCover(pop.document, state.current);
   bindEvents(pop.document);
-  pop.addEventListener('beforeunload', () => { cleanup(); });
-  pop.addEventListener('resize', handleCoverResize);
+  safeOn(pop, 'beforeunload', () => { cleanup(); });
+  safeOn(pop, 'resize', handleCoverResize);
   // 封面模式 → 按封面比例调整窗口
   if (_currentMode === 'cover') fitToCoverRatio(pop.document, true);
   _isOpen = true;

@@ -1,5 +1,5 @@
 // ---------------- 播放队列 + 历史抽屉 ----------------
-import { $, esc, toast, fmtTotal } from './utils.js';
+import { $, esc, toast, fmtTotal, safeOn } from './utils.js';
 import { api } from './api.js';
 import { state } from './state.js';
 
@@ -190,7 +190,7 @@ export function initQueue() {
   };
   $('qdClose').onclick = () => $('queueDrawer').classList.remove('show');
   // 点击侧边栏外部自动关闭
-  document.addEventListener('click', (e) => {
+  safeOn(document, 'click', (e) => {
     const d = $('queueDrawer');
     if (!d.classList.contains('show')) return;
     const btn = $('queueBtn');

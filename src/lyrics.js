@@ -1,5 +1,5 @@
 // ---------------- 歌词全屏页（含换源支持） ----------------
-import { $, esc, albumCover, singerAvatar, toast, PLAY_ICON, PAUSE_ICON, fetchBlockedList, blockedSectionHtml, bindBlockedSection, saveBlockedMeta } from './utils.js';
+import { $, esc, albumCover, singerAvatar, toast, PLAY_ICON, PAUSE_ICON, fetchBlockedList, blockedSectionHtml, bindBlockedSection, saveBlockedMeta, safeOn } from './utils.js';
 import { api } from './api.js';
 import { state } from './state.js';
 import { LyricsSource } from './platform.js';
@@ -875,10 +875,10 @@ export function initLyrics() {
   _playerP.then(({ bindSeekBar }) => bindSeekBar($('lpSeekBar'), $('lpCurTime')));
 
   // 歌词滚动监听：检测用户主动滚动以暂停/恢复自动跟随
-  $('lpBody').addEventListener('scroll', _onLyricsScroll, { passive: true });
+  safeOn($('lpBody'), 'scroll', _onLyricsScroll, { passive: true });
 
   // 点击歌词行跳转播放进度（事件委托）
-  $('lpBody').addEventListener('click', (e) => {
+  safeOn($('lpBody'), 'click', (e) => {
     const line = e.target.closest('.lp-line');
     if (!line) return;
     const i = Number(line.dataset.i);
@@ -891,7 +891,7 @@ export function initLyrics() {
   });
 
   // 频谱可视化开关监听：用户在设置中切换时，如果面板已打开则即时生效
-  window.addEventListener('spectrum_changed', () => {
+  safeOn(window, 'spectrum_changed', () => {
     if ($('lyricsPanel').classList.contains('show')) {
       stopSpectrum();
       startSpectrum();

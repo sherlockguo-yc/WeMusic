@@ -1,12 +1,13 @@
 // ---------------- 通用 UI：右键菜单、换源、喜欢、弹幕 ----------------
-import { $, esc, fmtDur, fmtPlay, toast, fetchBlockedList, blockedSectionHtml, bindBlockedSection, saveBlockedMeta, BROKEN_HEART_OUTLINE, BROKEN_HEART_FILLED, CACHE_ICON } from './utils.js';
+import { $, esc, fmtDur, fmtPlay, toast, fetchBlockedList, blockedSectionHtml, bindBlockedSection, saveBlockedMeta, safeOn, BROKEN_HEART_OUTLINE, BROKEN_HEART_FILLED, CACHE_ICON } from './utils.js';
 import { api, Auth } from './api.js';
 import { state } from './state.js';
 
 // ---- 右键菜单 ----
+// 用 safeOn：模块顶层绑定被安全客户端钩子打断会中断整个 chunk 求值。
 export function closeCtxMenu() { $('ctxMenu').classList.remove('show'); }
-document.addEventListener('click', closeCtxMenu);
-document.addEventListener('scroll', closeCtxMenu, true);
+safeOn(document, 'click', closeCtxMenu);
+safeOn(document, 'scroll', closeCtxMenu, true);
 
 export async function openSongMenu(evt, songs, i, context, playlistId, row) {
   const song = songs[i]; if (!song) return;

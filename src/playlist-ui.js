@@ -1,5 +1,5 @@
 // ---------------- 歌单侧边栏 + 歌曲列表渲染 + 导入导出 ----------------
-import { $, esc, toast, fmtDur, fmtTotal, uiPrompt, uiPromptDual, uiConfirm, albumCover, playlistCoverHtml, songColHeader, BROKEN_HEART_OUTLINE, BROKEN_HEART_FILLED, refreshCacheBadges, CACHE_ICON } from './utils.js';
+import { $, esc, toast, fmtDur, fmtTotal, uiPrompt, uiPromptDual, uiConfirm, albumCover, playlistCoverHtml, songColHeader, BROKEN_HEART_OUTLINE, BROKEN_HEART_FILLED, refreshCacheBadges, CACHE_ICON, safeOn } from './utils.js';
 
 import { api, Auth } from './api.js';
 import { state } from './state.js';
@@ -124,14 +124,14 @@ export function renderSidebar() {
 
   // 拖拽排序
   box.querySelectorAll('.playlist-item').forEach((el) => {
-    el.addEventListener('dragstart', (e) => {
+    safeOn(el, 'dragstart', (e) => {
       e.dataTransfer.effectAllowed = 'move';
       el.classList.add('dragging');
       el._dragId = Number(el.dataset.id);
     });
-    el.addEventListener('dragend', () => { el.classList.remove('dragging'); });
-    el.addEventListener('dragover', (e) => e.preventDefault());
-    el.addEventListener('drop', async (e) => {
+    safeOn(el, 'dragend', () => { el.classList.remove('dragging'); });
+    safeOn(el, 'dragover', (e) => e.preventDefault());
+    safeOn(el, 'drop', async (e) => {
       e.preventDefault();
       const fromId = box.querySelector('.dragging')?._dragId;
       const toId = Number(el.dataset.id);
@@ -217,7 +217,7 @@ export function bindListTools(scopeEl, songs, container, context, playlistId) {
 
 function attachFilter(inputEl, container) {
   if (!inputEl || !container) return;
-  inputEl.addEventListener('input', () => {
+  safeOn(inputEl, 'input', () => {
     const q = inputEl.value.trim().toLowerCase();
     container.querySelectorAll('.song-row').forEach((row) => {
       const name = row.querySelector('.name')?.textContent || '';
@@ -366,11 +366,11 @@ function enableRowDrag(container, songs, playlistId) {
   let fromIdx = -1;
   container.querySelectorAll('.song-row').forEach((row) => {
     row.setAttribute('draggable', 'true');
-    row.addEventListener('dragstart', (e) => { fromIdx = Number(row.dataset.i); row.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; });
-    row.addEventListener('dragend', () => { row.classList.remove('dragging'); container.querySelectorAll('.drag-over').forEach((r) => r.classList.remove('drag-over')); });
-    row.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; row.classList.add('drag-over'); });
-    row.addEventListener('dragleave', () => row.classList.remove('drag-over'));
-    row.addEventListener('drop', (e) => {
+    safeOn(row, 'dragstart', (e) => { fromIdx = Number(row.dataset.i); row.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; });
+    safeOn(row, 'dragend', () => { row.classList.remove('dragging'); container.querySelectorAll('.drag-over').forEach((r) => r.classList.remove('drag-over')); });
+    safeOn(row, 'dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; row.classList.add('drag-over'); });
+    safeOn(row, 'dragleave', () => row.classList.remove('drag-over'));
+    safeOn(row, 'drop', (e) => {
       e.preventDefault(); row.classList.remove('drag-over');
       const toIdx = Number(row.dataset.i);
       if (fromIdx < 0 || fromIdx === toIdx) return;
@@ -584,13 +584,13 @@ export function initPlaylistUI() {
   $('importModal').onclick = (e) => { if (e.target.id === 'importModal') $('importModal').classList.remove('show'); };
 
   $('importQqBtn').onclick = () => parseAndShowPlaylist($('importQqUrl').value.trim(), 'importQqUrl');
-  $('importQqUrl') && $('importQqUrl').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('importQqBtn').click(); });
+  $('importQqUrl') && safeOn($('importQqUrl'), 'keydown', (e) => { if (e.key === 'Enter') $('importQqBtn').click(); });
 
   $('importNeBtn').onclick = () => parseAndShowPlaylist($('importNeUrl').value.trim(), 'importNeUrl');
-  $('importNeUrl') && $('importNeUrl').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('importNeBtn').click(); });
+  $('importNeUrl') && safeOn($('importNeUrl'), 'keydown', (e) => { if (e.key === 'Enter') $('importNeBtn').click(); });
 
   $('importAppleBtn').onclick = () => parseAndShowPlaylist($('importAppleUrl').value.trim(), 'importAppleUrl');
-  $('importAppleUrl') && $('importAppleUrl').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('importAppleBtn').click(); });
+  $('importAppleUrl') && safeOn($('importAppleUrl'), 'keydown', (e) => { if (e.key === 'Enter') $('importAppleBtn').click(); });
 
   $('importJsonBtn').onclick = () => $('importFile').click();
   $('importFile').onchange = async (e) => {

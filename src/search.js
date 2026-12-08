@@ -1,5 +1,5 @@
 // ---------------- 搜索、歌手页、专辑页 ----------------
-import { $, esc, fmtDur, albumCover, singerAvatar, toast, songColHeader, refreshCacheBadges } from './utils.js';
+import { $, esc, fmtDur, albumCover, singerAvatar, toast, songColHeader, refreshCacheBadges, safeOn } from './utils.js';
 import { heartOutline, heartFilled } from './ui.js';
 import { api } from './api.js';
 import { state } from './state.js';
@@ -310,7 +310,7 @@ export async function openArtist(mid, name) {
         <button class="lightbox-play" title="自动播放"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg></button>
         <button class="lightbox-next"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></button>`;
       document.body.appendChild(mask);
-      mask.addEventListener('click', (e) => { if (e.target === mask) closeLightbox(); });
+      safeOn(mask, 'click', (e) => { if (e.target === mask) closeLightbox(); });
       mask.querySelector('.lightbox-close').onclick = closeLightbox;
       mask.querySelector('.lightbox-prev').onclick = () => { pauseAuto(); _lbIdx = _lbIdx <= 0 ? _lbPhotos.length - 1 : _lbIdx - 1; showLightbox(); };
       mask.querySelector('.lightbox-next').onclick = () => { pauseAuto(); _lbIdx = _lbIdx >= _lbPhotos.length - 1 ? 0 : _lbIdx + 1; showLightbox(); };
@@ -385,7 +385,7 @@ export async function openArtist(mid, name) {
     // 键盘导航（只绑定一次）
     if (!document._lbKeyBound) {
       document._lbKeyBound = true;
-      document.addEventListener('keydown', (e) => {
+      safeOn(document, 'keydown', (e) => {
         const mask = document.getElementById('photoLightbox');
         if (!mask || !mask.classList.contains('show')) return;
         if (e.key === 'Escape') closeLightbox();
@@ -526,11 +526,11 @@ export function initSearch() {
   $('searchBtn').onclick = doSearch;
   // 清除按钮
   const si = $('searchInput'), sc = $('searchClear');
-  si.addEventListener('input', () => sc.classList.toggle('visible', si.value.length > 0));
-  si.addEventListener('focus', () => sc.classList.toggle('visible', si.value.length > 0));
-  si.addEventListener('blur', () => setTimeout(() => sc.classList.remove('visible'), 150)); // 延迟隐藏防止按钮点击不到
-  sc.addEventListener('click', () => { si.value = ''; sc.classList.remove('visible'); si.focus(); });
-  $('searchInput').addEventListener('keydown', (e) => {
+  safeOn(si, 'input', () => sc.classList.toggle('visible', si.value.length > 0));
+  safeOn(si, 'focus', () => sc.classList.toggle('visible', si.value.length > 0));
+  safeOn(si, 'blur', () => setTimeout(() => sc.classList.remove('visible'), 150)); // 延迟隐藏防止按钮点击不到
+  safeOn(sc, 'click', () => { si.value = ''; sc.classList.remove('visible'); si.focus(); });
+  safeOn($('searchInput'), 'keydown', (e) => {
     const box = $('searchSuggest');
     const rows = box.querySelectorAll('.ss-row');
     if (e.key === 'ArrowDown') {
@@ -552,9 +552,9 @@ export function initSearch() {
       _selIdx = -1;
     }
   });
-  $('searchInput').addEventListener('focus', renderSuggest);
-  $('searchInput').addEventListener('input', renderSuggest);
-  document.addEventListener('click', (e) => {
+  safeOn($('searchInput'), 'focus', renderSuggest);
+  safeOn($('searchInput'), 'input', renderSuggest);
+  safeOn(document, 'click', (e) => {
     if (!e.target.closest('.search-box')) $('searchSuggest').classList.remove('show');
   });
 }

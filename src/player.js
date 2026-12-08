@@ -1,5 +1,5 @@
 // ---------------- 播放核心 ----------------
-import { $, fmtDur, esc, biliEmbed, albumCover, singerAvatar, toast, debounce, PLAY_ICON, PAUSE_ICON, LOADING_ICON, OFFLINE_ICON, CACHE_ICON } from './utils.js';
+import { $, fmtDur, esc, biliEmbed, albumCover, singerAvatar, toast, debounce, safeOn, PLAY_ICON, PAUSE_ICON, LOADING_ICON, OFFLINE_ICON, CACHE_ICON } from './utils.js';
 import * as offline from './offlineCache.js';
 import { api, Auth } from './api.js';
 import { state } from './state.js';
@@ -37,9 +37,11 @@ export function logPlay(song, dur) {
 }
 
 // 页面关闭/刷新时上报最后一次播放日志
+// 用 safeOn：模块顶层的事件绑定若被安全客户端注入的钩子打断，
+// 会中断整个 chunk 求值（播放器是首屏 chunk，会连带整页无数据）。
 function _logBeforeUnload() { _flushLog(elapsed); }
-window.addEventListener('beforeunload', _logBeforeUnload);
-window.addEventListener('pagehide', _logBeforeUnload);
+safeOn(window, 'beforeunload', _logBeforeUnload);
+safeOn(window, 'pagehide', _logBeforeUnload);
 
 export function _flushLog(playedSec) {
   if (!_pendingSong) return;
@@ -308,8 +310,8 @@ function startMarquee(inner, extra) {
     inner.style.transform = `translateX(${px.toFixed(1)}px)`;
   }
 
-  inner.addEventListener('mouseenter', () => { running = false; });
-  inner.addEventListener('mouseleave', () => { running = true; lastTs = 0; });
+  safeOn(inner, 'mouseenter', () => { running = false; });
+  safeOn(inner, 'mouseleave', () => { running = true; lastTs = 0; });
   inner._mId = requestAnimationFrame(tick);
 }
 
@@ -1030,8 +1032,8 @@ function _initAudioCtx() {
     document.removeEventListener('click', resume);
     document.removeEventListener('keydown', resume);
   };
-  document.addEventListener('click', resume);
-  document.addEventListener('keydown', resume);
+  safeOn(document, 'click', resume);
+  safeOn(document, 'keydown', resume);
 }
 
 // 应用 EQ 预设：将各组增益写入对应的 BiquadFilter
@@ -1312,7 +1314,7 @@ function _completeCrossfade(url) {
     // 短暂重叠后关掉 _nextAudio，避免音频断档
     setTimeout(() => { _nextAudio.pause(); _nextGainNode.gain.value = 0; _crossfadeBvid = null; console.log('[crossfade] takeover: cleanup done'); }, 250);
   };
-  bgAudio.addEventListener('canplay', doTakeover, { once: true });
+  safeOn(bgAudio, 'canplay', doTakeover, { once: true });
   bgAudio.load();
   // 兜底：1.5 秒后无论如何强制接管（避免 bgAudio 加载卡住导致 _nextAudio 一直播放）
   setTimeout(() => {
@@ -1523,7 +1525,7 @@ function _playBgAudioWithRetry(seekSec) {
 
   if (seekSec > 0.5 && Math.abs(bgAudio.currentTime - seekSec) > 1) {
     const onSeeked = () => { bgAudio.removeEventListener('seeked', onSeeked); doPlay(); };
-    bgAudio.addEventListener('seeked', onSeeked);
+    safeOn(bgAudio, 'seeked', onSeeked);
     _guard.onCleanup(() => bgAudio.removeEventListener('seeked', onSeeked));
     try { bgAudio.currentTime = seekSec; } catch { /* metadata 未加载完成，忽略 */ }
     // 兜底：seek 超过 1.5s 未响应则直接 play（避免死等）
@@ -1536,7 +1538,7 @@ function _playBgAudioWithRetry(seekSec) {
   } else {
     // 用 once + 登记清理：数据哪怕晚到，canplay 也能启动播放；换代次时自动摘除
     const onCan = () => doPlay();
-    bgAudio.addEventListener('canplay', onCan, { once: true });
+    safeOn(bgAudio, 'canplay', onCan, { once: true });
     _guard.onCleanup(() => bgAudio.removeEventListener('canplay', onCan));
   }
 
@@ -1552,7 +1554,7 @@ function _playBgAudioWithRetry(seekSec) {
 
 // bgAudio 'ended' 事件：正常播完，触发自动连播
 // crossfade 期间 bgAudio 是旧歌，它的 ended 由 crossfade 定时器接管，不应触发 autoAdvance
-bgAudio.addEventListener('ended', () => {
+safeOn(bgAudio, 'ended', () => {
   if (mode === 'bg' && !timerPaused) {
     if (_crossfading) {
       console.log(`[bgAudio] ended at ${bgAudio.currentTime?.toFixed(1)}s but crossfade active — ignoring (crossfade timer handles transition)`);
@@ -1591,7 +1593,7 @@ function _armDirectProbe(bvid) {
 }
 
 // error 事件：先尝试从「直连」降级为「服务端代理」，仍失败才判定播放失败自动切歌
-bgAudio.addEventListener('error', () => {
+safeOn(bgAudio, 'error', () => {
   const err = bgAudio.error;
   console.warn(`[bgAudio] ERROR code=${err?.code} message="${err?.message}" src=${bgAudio.src?.slice(0, 60)}`);
   // 展开视频（iframe）或静默预载阶段 bgAudio 不是当前发声源，失败不应触发降级提示与切歌
@@ -1632,7 +1634,7 @@ bgAudio.addEventListener('error', () => {
 
 // stalled：只在「已经出过声」后才可能判死。加载 / 降级 / 首缓冲阶段的慢链路交给加载看门狗与直连探活。
 // 注意 stalled 在缓冲充足时也可能偶发，所以到点后还要复核 readyState，健康播放不会被误伤。
-bgAudio.addEventListener('stalled', () => {
+safeOn(bgAudio, 'stalled', () => {
   if (mode !== 'bg' || timerPaused) return;
   const ct = bgAudio.currentTime?.toFixed(1) || '?';
   console.warn(`[bgAudio] STALLED currentTime=${ct}s readyState=${bgAudio.readyState} playing=${_playingSeen}`);
@@ -1645,7 +1647,7 @@ bgAudio.addEventListener('stalled', () => {
     }
   });
 });
-bgAudio.addEventListener('playing', () => {
+safeOn(bgAudio, 'playing', () => {
   _playingSeen = true;
   _guard.clearTimer('stalled');
   _guard.clearTimer('probe');
@@ -1779,8 +1781,8 @@ export function bindSeekBar(bar, curTimeEl) {
     if (totalDur <= 0) return 0;
     return Math.round((bar.value / 1000) * totalDur);
   };
-  bar.addEventListener('pointerdown', () => { _seekDragging = true; });
-  bar.addEventListener('input', () => {
+  safeOn(bar, 'pointerdown', () => { _seekDragging = true; });
+  safeOn(bar, 'input', () => {
     // 拖拽中实时预览时间文字 + 滑块填充位置，不触发真正的 seek
     const t = previewTime();
     if (curTimeEl) curTimeEl.textContent = fmtDur(t);
@@ -1792,10 +1794,10 @@ export function bindSeekBar(bar, curTimeEl) {
     _seekDragging = false;
     seekTo(previewTime());
   };
-  bar.addEventListener('pointerup', commit);
-  bar.addEventListener('pointercancel', () => { _seekDragging = false; });
+  safeOn(bar, 'pointerup', commit);
+  safeOn(bar, 'pointercancel', () => { _seekDragging = false; });
   // 键盘方向键操作 range 时无 pointerup，用 change 事件兜底触发一次
-  bar.addEventListener('change', commit);
+  safeOn(bar, 'change', commit);
 }
 
 export function initPlayer() {
@@ -1803,7 +1805,7 @@ export function initPlayer() {
   // 移动端的播放条只显示封面+歌名+播放键，进度条与上下首都移入全屏页。
   const playerEl = document.querySelector('.player');
   if (playerEl) {
-    playerEl.addEventListener('click', (e) => {
+    safeOn(playerEl, 'click', (e) => {
       if (window.matchMedia('(min-width: 721px)').matches) return; // 仅移动端
       if (e.target.closest('button, input')) return;               // 点按钮不触发
       import('./lyrics.js').then(({ openLyricsPanel }) => openLyricsPanel());
@@ -1816,18 +1818,18 @@ export function initPlayer() {
   bindSeekBar($('seekBar'), $('curTime'));
 
   // 监听 B 站 iframe postMessage，检测视频真实启动时刻，校正展开模式下的估算进度
-  window.addEventListener('message', _onBiliMessage);
+  safeOn(window, 'message', _onBiliMessage);
 
   // 初始化 AudioContext（音量归一化用，createMediaElementSource 只能调一次）
   _initAudioCtx();
 
   // 设置面板切换归一化开关 → 立即生效
-  window.addEventListener('volume_normalize_changed', () => _applyNormVol());
+  safeOn(window, 'volume_normalize_changed', () => _applyNormVol());
 
   // 淡入淡出：开关 + 时长
   const crossfadeEnabled = localStorage.getItem('wemusic_crossfade_enabled') === '1';
   _crossfadeDuration = crossfadeEnabled ? Number(localStorage.getItem('wemusic_crossfade_duration') || 5) : 0;
-  window.addEventListener('crossfade_changed', () => {
+  safeOn(window, 'crossfade_changed', () => {
     const on = localStorage.getItem('wemusic_crossfade_enabled') === '1';
     _crossfadeDuration = on ? Number(localStorage.getItem('wemusic_crossfade_duration') || 5) : 0;
   });
@@ -1835,7 +1837,7 @@ export function initPlayer() {
   // EQ：加载预设 + 监听变更。必须在 _initAudioCtx() 之后（滤波器已创建）
   _eqPreset = localStorage.getItem('wemusic_eq') || 'flat';
   _applyEQPreset(_eqPreset);
-  window.addEventListener('eq_changed', () => {
+  safeOn(window, 'eq_changed', () => {
     const p = localStorage.getItem('wemusic_eq') || 'flat';
     _applyEQPreset(p);
   });
@@ -1888,7 +1890,7 @@ export function initPlayer() {
   };
   // 服务端偏好只在「本机从未记录过音量」时生效（settings.js 写入 localStorage 后广播），
   // 此时 player 已按默认值完成初始化，需要重读并应用，避免 UI 与实际音量不一致。
-  window.addEventListener('volume_prefs_restored', (e) => {
+  safeOn(window, 'volume_prefs_restored', (e) => {
     const v = Number(e.detail?.vol);
     if (!Number.isFinite(v)) return;
     _volume = Math.min(1, Math.max(0, v));
@@ -1897,7 +1899,7 @@ export function initPlayer() {
     _setIframeVolume(_volume);
   });
   // 点击其他地方关闭音量条
-  document.addEventListener('click', (e) => {
+  safeOn(document, 'click', (e) => {
     if (!volWrap.contains(e.target)) volWrap.classList.remove('open');
   });
 
@@ -1941,7 +1943,7 @@ export function initPlayer() {
   const pane = $('videoPane');
   const head = $('vpHead');
   let dragging = false, sx = 0, sy = 0, ox = 0, oy = 0;
-  head.addEventListener('mousedown', (e) => {
+  safeOn(head, 'mousedown', (e) => {
     if (e.target.classList.contains('vp-btn')) return;
     if (pane.classList.contains('fullscreen')) return;
     if (!pane.classList.contains('show')) return;
@@ -1952,13 +1954,13 @@ export function initPlayer() {
     pane.style.right = 'auto'; pane.style.bottom = 'auto';
     e.preventDefault();
   });
-  window.addEventListener('mousemove', (e) => {
+  safeOn(window, 'mousemove', (e) => {
     if (!dragging) return;
     let nx = Math.max(0, Math.min(ox + (e.clientX - sx), window.innerWidth - pane.offsetWidth));
     let ny = Math.max(0, Math.min(oy + (e.clientY - sy), window.innerHeight - pane.offsetHeight));
     pane.style.left = nx + 'px'; pane.style.top = ny + 'px';
   });
-  window.addEventListener('mouseup', () => { dragging = false; });
+  safeOn(window, 'mouseup', () => { dragging = false; });
 
   // Media Session（"播放"=恢复自动连播 / "暂停"=暂停自动连播）
   navigator.mediaSession.setActionHandler('play', () => {
@@ -1989,7 +1991,7 @@ export function initPlayer() {
 
   // 用户展开视频后把浏览器标签页切到后台：iframe 会被浏览器限流/静音，
   // 此时自动收起视频面板，改回 bgAudio 继续播放声音，避免"看视频时切走导致没声音"。
-  document.addEventListener('visibilitychange', () => {
+  safeOn(document, 'visibilitychange', () => {
     if (document.hidden && mode === 'iframe') {
       console.log('[video] 标签页切到后台且视频处于展开状态 — 自动收起，交回 bgAudio 播放');
       collapseVideo();

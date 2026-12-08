@@ -71,6 +71,34 @@
   console.warn = function () { origWarn.apply(console, arguments); enqueue('warn', arguments); };
   console.error = function () { origError.apply(console, arguments); enqueue('error', arguments); };
 
-  window.addEventListener('beforeunload', function () { flush(true); });
-  window.addEventListener('pagehide', function () { flush(true); });
+  // 容错绑定：企业安全客户端（如 IOA）注入的钩子会让 addEventListener 抛错，
+  // 未捕获会中断本脚本剩余逻辑（上报兜底失效）。
+  function safeOn(target, type, fn) {
+    try { target.addEventListener(type, fn); } catch (e) { origWarn.call(console, '[log-shim] 绑定 ' + type + ' 失败', e && e.message); }
+  }
+  safeOn(window, 'beforeunload', function () { flush(true); });
+  safeOn(window, 'pagehide', function () { flush(true); });
+
+  // ---- 模块求值中断兜底 ----
+  // 背景：app.js 是 ES module，若其顶层在 init() 之前抛错（企业安全客户端注入的钩子、
+  // 元素缺失等），整个模块求值中断，init() 永不执行 —— 表现为「页面能打开、能登录，
+  // 但一个数据请求都不发」。此时任何写在 app.js 内部的兜底都不会运行，因此必须由本经典
+  // 脚本（早于 module 加载、不受 module 求值影响）检测并恢复。
+  //
+  // 判据：app.js 正常执行会设置 window.__state；未设置即说明模块中断。
+  if (location.pathname !== '/login.html' && !location.pathname.endsWith('/login.html')) {
+    setTimeout(function () {
+      if (window.__state) return; // 正常路径，无需干预
+      origWarn.call(console, '[boot-guard] 检测到 app.js 模块求值中断，尝试恢复');
+      // 不带查询串：SW 预缓存按无参数 URL 存储，带参数会绕过缓存且可能被当成另一个模块。
+      // 同一 URL 的 module 重复插入不会重新求值，因此先移除已有入口再插入。
+      var old = document.querySelector('script[type="module"][src*="/dist/app.js"]');
+      if (old && old.parentNode) old.parentNode.removeChild(old);
+      var s = document.createElement('script');
+      s.type = 'module';
+      s.src = '/dist/app.js';
+      s.onerror = function () { origWarn.call(console, '[boot-guard] 恢复失败'); };
+      document.head.appendChild(s);
+    }, 2500);
+  }
 })();
