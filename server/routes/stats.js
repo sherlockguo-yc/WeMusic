@@ -5,7 +5,7 @@ import express from 'express';
 import db from '../db.js';
 import { authRequired } from '../middleware/auth.js';
 import { fetchLyrics, searchLyricsCandidates, fetchLyricsById, getLyricCache, setLyricCache, qqFetchLyric, parseLrc, parseLrcWithTrans, isInstrumental } from '../services/lyrics.js';
-import { getTopList, searchSongs, searchSongsForRecommend, findSingerMid, lookupAlbumMid } from '../services/qqmusic.js';
+import { getTopList, searchSongs, searchSongsForRecommend, findSingerMidsBatch, lookupAlbumMid } from '../services/qqmusic.js';
 import { renderPosterPNG } from '../services/poster.js';
 import { POSTER_THEMES } from '../../shared/poster-template.js';
 import { decodeSourceId, Platform } from '../../shared/constants.js';
@@ -152,16 +152,56 @@ function aggregateArtists(uid, since, until) {
   return [...map.values()].sort((a, b) => b.play_count - a.play_count || (b.total_sec || 0) - (a.total_sec || 0));
 }
 
-// 并行解析歌手 mid（用于头像展示），单条失败不影响整体
+// ============================================================
+// 歌手 mid 批量解析（带缓存）
+// ============================================================
+// 歌手 mid 不会变，命中结果长期有效；未命中的短缓存避免每次请求都打上游。
+const SINGER_MID_TTL = 24 * 3600 * 1000;      // 命中：24 小时
+const SINGER_MID_MISS_TTL = 10 * 60 * 1000;   // 未命中：10 分钟
+const SINGER_MID_CACHE_MAX = 1000;
+const singerMidCache = new Map(); // 歌手名 → { mid, name, at }
+
+/**
+ * 就地补全 artists[].singer_mid（用于头像展示）。
+ *
+ * 【性能】旧实现对每个歌手调 findSingerMid（走完整 searchSongs），单个 ~5.2 秒：
+ * fullSearch 打的是已失效的 soso 端点（500 + 5 秒超时），且命中后还会
+ * 拉 100 首歌只为拿一个 mid。改为 findSingerMidsBatch（只打 smartbox，
+ * 实测 56~151ms/个），并加进程内缓存。
+ * 缓存优先：命中直接回填，只有未缓存的名字才批量查上游。
+ */
 async function attachSingerMids(artists) {
-  await Promise.allSettled(artists.map(async (a) => {
-    try {
-      const s = await findSingerMid(a.singer);
-      a.singer_mid = s ? s.mid : '';
-    } catch {
-      a.singer_mid = '';
+  if (!artists || artists.length === 0) return artists;
+  const now = Date.now();
+  const pending = [];
+
+  for (const a of artists) {
+    const hit = singerMidCache.get(a.singer);
+    if (hit && now - hit.at < (hit.mid ? SINGER_MID_TTL : SINGER_MID_MISS_TTL)) {
+      a.singer_mid = hit.mid;
+      continue;
     }
-  }));
+    pending.push(a);
+  }
+  if (pending.length === 0) return artists;
+
+  const found = await findSingerMidsBatch(pending.map((a) => a.singer));
+  const stamp = Date.now();
+  for (const a of pending) {
+    const s = found.get(a.singer);
+    a.singer_mid = s ? s.mid : '';
+    singerMidCache.set(a.singer, { mid: a.singer_mid, name: s ? s.name : a.singer, at: stamp });
+  }
+
+  // 防止缓存无限增长：超出上限时按插入顺序淘汰最早的条目
+  if (singerMidCache.size > SINGER_MID_CACHE_MAX) {
+    const overflow = singerMidCache.size - SINGER_MID_CACHE_MAX;
+    let n = 0;
+    for (const k of singerMidCache.keys()) {
+      if (n++ >= overflow) break;
+      singerMidCache.delete(k);
+    }
+  }
   return artists;
 }
 

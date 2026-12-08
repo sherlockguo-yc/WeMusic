@@ -285,6 +285,44 @@ export async function searchSongs(keyword) {
 export { deduplicateByAlbum };
 
 /**
+ * 批量解析歌手 mid（只取 mid，不拉歌曲列表）。
+ *
+ * 【为什么不用 findSingerMid】findSingerMid 走完整 searchSongs：
+ *   1. fullSearch 打已失效的 soso 端点 —— 实测返回 500 且挂 5 秒才超时
+ *   2. 命中歌手后再 getSingerSongs(mid, 100) 拉 100 首歌，只为拿一个 mid
+ * 单个歌手 ~5.2 秒，统计页 8 个歌手并发仍要 5.4 秒（上游单点慢，不是串行累加）。
+ *
+ * 本函数直接打 smartbox（实测 56~151ms/个），只读 singer.itemlist，
+ * 不触发 getTrackInfoByIds 补全歌曲，也不拉歌手歌曲列表。
+ *
+ * @param {string[]} names 歌手名数组（会去重、忽略空串）
+ * @returns {Promise<Map<string, {mid:string,name:string}>>} 歌手名 → {mid,name}；未命中不入 Map
+ */
+export async function findSingerMidsBatch(names) {
+  const result = new Map();
+  const unique = [...new Set((names || []).map((n) => String(n || '').trim()).filter(Boolean))];
+  if (unique.length === 0) return result;
+
+  await Promise.all(unique.map(async (name) => {
+    try {
+      const url =
+        'https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg?format=json&utf8=1&key=' +
+        encodeURIComponent(name);
+      const json = await getJSON(url, { timeout: 3000 });
+      const items = json?.data?.singer?.itemlist || [];
+      // 优先精确同名（smartbox 首个候选可能是"包含关键词"的怪异艺人名），
+      // 否则退回首个候选 —— 与 searchSongs 的置信度策略保持一致但更轻量。
+      const exact = items.find((s) => s.name && s.name.toLowerCase() === name.toLowerCase());
+      const pick = exact || items[0];
+      if (pick && pick.mid) result.set(name, { mid: pick.mid, name: pick.name || name });
+    } catch {
+      /* 单个失败不影响整体：调用方按缺失处理，前端渲染占位头像 */
+    }
+  }));
+  return result;
+}
+
+/**
  * 根据歌手名查找歌手 mid
  */
 export async function findSingerMid(name) {
