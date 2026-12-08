@@ -137,6 +137,7 @@ async function exportUser(userId, username) {
     toast('正在导出...');
     const res = await fetch(`/api/migration/export/${userId}`, {
       headers: { Authorization: `Bearer ${localStorage.getItem('wemusic_token')}` },
+      credentials: 'same-origin',
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({ error: '导出失败' }));
@@ -165,6 +166,7 @@ async function exportConfig() {
     toast('正在导出...');
     const res = await fetch('/api/migration/export-config', {
       headers: { Authorization: `Bearer ${localStorage.getItem('wemusic_token')}` },
+      credentials: 'same-origin',
     });
     if (!res.ok) throw new Error('导出失败');
     const blob = await res.blob();

@@ -254,6 +254,23 @@ db.exec(`
     updated_by TEXT,
     updated_at INTEGER NOT NULL
   );
+
+  /* 登录会话：Cookie 与 Bearer 双轨共用同一张表，保证吊销语义一致。
+     只存 token 的 sha256，不存明文 —— 数据库泄露时无法反推出可用 token。 */
+  CREATE TABLE IF NOT EXISTS sessions (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    INTEGER NOT NULL,
+    token_hash TEXT UNIQUE NOT NULL,
+    device     TEXT,
+    user_agent TEXT,
+    ip         TEXT,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    last_seen  INTEGER NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+  CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+  CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
 `);
 
 // ---- 初始化超级管理员：将 superAdmins 列表中的用户 role 设为 super_admin ----

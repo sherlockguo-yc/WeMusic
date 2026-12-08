@@ -1581,7 +1581,7 @@ export function initSettings() {
     const fd = new FormData();
     fd.append('file', file);
     try {
-      const res = await fetch('/api/upload/themes', { method: 'POST', body: fd, headers: { Authorization: `Bearer ${Auth.token}` } });
+      const res = await fetch('/api/upload/themes', { method: 'POST', body: fd, headers: { Authorization: `Bearer ${Auth.token}` }, credentials: 'same-origin' });
       if (!res.ok) { toast('上传失败'); return; }
       const { url } = await res.json();
       $('editBgValue').value = url;
@@ -1594,7 +1594,15 @@ export function initSettings() {
   // 在主题选择器中添加「编辑主题」按钮（自定义主题出现时才有意义）
   // Phase 3：从选择器卡片进入编辑
   $('settingsModal').onclick = (e) => { if (e.target.id === 'settingsModal') $('settingsModal').classList.remove('show'); };
-  $('settingsLogout').onclick = () => { Auth.clear(); location.href = '/login.html'; };
+  // 登出：先让服务端吊销会话并清 Cookie，再清本地副本。
+  // 服务端失败也要清本地，避免用户卡在「以为已登出」的状态。
+  $('settingsLogout').onclick = async () => {
+    try {
+      await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+    } catch { /* 网络失败仍继续清本地 */ }
+    Auth.clear();
+    location.href = '/login.html';
+  };
 
   // 移动端扫码弹窗
   $('showMobileQRBtn').onclick = () => {

@@ -45,7 +45,9 @@
     return 'http://[' + v6 + ']:' + DIRECT_PORT + '/api/ping';
   }
 
-  // 迁移登录态：token/user 编码进 URL hash（hash 不发送到服务器）
+  // 迁移登录态：token/user 编码进 URL hash（hash 不发送到服务器）。
+  // 注：登录态主载体是 httpOnly Cookie，跨 origin（域名 → IPv6 直连）时 Cookie 不共享，
+  // 因此仍需经 hash 迁移 Bearer 副本作为兜底。
   function migrateHash() {
     try {
       var token = localStorage.getItem('wemusic_token');

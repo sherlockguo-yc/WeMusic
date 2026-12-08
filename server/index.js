@@ -28,6 +28,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 import db from './db.js'; // 初始化数据库
 
 import authRouter from './routes/auth.js';
+import { csrfGuard } from './middleware/auth.js';
 import musicRouter from './routes/music.js';
 import playlistRouter from './routes/playlist.js';
 import playRouter from './routes/play.js';
@@ -88,6 +89,16 @@ app.use('/api/migration', express.json({ limit: '50mb' }), migrationRouter);
 // 请求体解析（其他路由，限制大小防止超大 payload 攻击）
 // ============================================================
 app.use(express.json({ limit: '256kb' }));
+
+// ============================================================
+// /api 统一响应头：禁止缓存（Cookie 会话下必须避免 401 被中间层缓存）
+// + CSRF 守卫：Cookie 自动附带，写操作必须校验来源同源
+// ============================================================
+app.use('/api', (req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store');
+  next();
+});
+app.use('/api', csrfGuard);
 
 // ============================================================
 // API 路由

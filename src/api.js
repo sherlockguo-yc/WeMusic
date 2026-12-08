@@ -1,27 +1,41 @@
 // 简单的 API 封装 + 登录态管理
+// 登录态主载体是服务端下发的 httpOnly Cookie（浏览器自动附带）；
+// localStorage 仅作为兼容副本，供改造前已登录的旧客户端与 <audio> ?token= 使用。
 const TOKEN_KEY = 'wemusic_token';
 const USER_KEY = 'wemusic_user';
 
 let _tokenCache = null; // 缓存 token，避免每次 API 调用读 localStorage
 
+// localStorage 在部分环境（隐私模式、企业安全代理注入的隔离上下文）可能抛异常，
+// 所有读写统一容错：存储不可用时退化为「仅 Cookie」模式，不让业务链路整体中断。
+function lsGet(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function lsSet(key, val) {
+  try { localStorage.setItem(key, val); return true; } catch { return false; }
+}
+function lsRemove(key) {
+  try { localStorage.removeItem(key); } catch { /* 忽略 */ }
+}
+
 export const Auth = {
   get token() {
-    if (_tokenCache === null) _tokenCache = localStorage.getItem(TOKEN_KEY);
+    if (_tokenCache === null) _tokenCache = lsGet(TOKEN_KEY);
     return _tokenCache;
   },
   get user() {
-    try { return JSON.parse(localStorage.getItem(USER_KEY) || 'null'); }
-    catch { localStorage.removeItem(USER_KEY); return null; }
+    try { return JSON.parse(lsGet(USER_KEY) || 'null'); }
+    catch { lsRemove(USER_KEY); return null; }
   },
   save(token, user) {
     _tokenCache = token;
-    localStorage.setItem(TOKEN_KEY, token);
-    localStorage.setItem(USER_KEY, JSON.stringify(user));
+    lsSet(TOKEN_KEY, token);
+    lsSet(USER_KEY, JSON.stringify(user));
   },
   clear() {
     _tokenCache = null;
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(USER_KEY);
+    lsRemove(TOKEN_KEY);
+    lsRemove(USER_KEY);
   },
 };
 
@@ -52,6 +66,8 @@ function adoptRefreshedToken(res) {
 
 export async function api(path, { method = 'GET', body, auth = true } = {}) {
   const headers = { 'Content-Type': 'application/json' };
+  // Bearer 头保留用于兼容改造前已登录的旧客户端；
+  // 新会话走 httpOnly Cookie，由 credentials: 'same-origin' 让浏览器自动附带。
   if (auth && Auth.token) headers.Authorization = `Bearer ${Auth.token}`;
   const attempts = method === 'GET' ? 2 : 1; // 读操作幂等，超时自动重试一次
   for (let i = 0; i < attempts; i++) {
@@ -64,6 +80,7 @@ export async function api(path, { method = 'GET', body, auth = true } = {}) {
         headers,
         body: body ? JSON.stringify(body) : undefined,
         signal: ctrl.signal,
+        credentials: 'same-origin',
       });
     } catch (err) {
       clearTimeout(timer);
@@ -81,9 +98,11 @@ export async function api(path, { method = 'GET', body, auth = true } = {}) {
     try { data = await res.json(); } catch { /* ignore */ }
     if (res.status === 401) {
       console.warn(`[api] 401: ${method} ${path} token存在=${!!Auth.token} 响应=${data?.error || '(无body)'}`);
+      // Cookie 与 Bearer 双轨：任一失效都应重新登录。
+      // 清掉本地副本（服务端会话可能已吊销），随后跳登录页由服务端重新裁决。
       Auth.clear();
       if (!location.pathname.endsWith('login.html')) {
-        sessionStorage.setItem('wemusic_redirect', location.href);
+        try { sessionStorage.setItem('wemusic_redirect', location.href); } catch { /* 存储不可用时放弃恢复跳转 */ }
         location.href = '/login.html';
       }
       throw new Error((data && data.error) || '登录已过期，请重新登录');

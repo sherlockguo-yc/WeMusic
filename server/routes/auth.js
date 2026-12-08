@@ -2,7 +2,16 @@ import express from 'express';
 import bcrypt from 'bcryptjs';
 import db from '../db.js';
 import { config } from '../config.js';
-import { signToken, authRequired } from '../middleware/auth.js';
+import {
+  signToken,
+  authRequired,
+  createSession,
+  setSessionCookie,
+  clearSessionCookie,
+  revokeSession,
+  pruneExpiredSessions,
+  extractToken,
+} from '../middleware/auth.js';
 
 const router = express.Router();
 
@@ -41,6 +50,8 @@ router.post('/register', (req, res) => {
     userId, '我喜欢的音乐', Date.now()
   );
   const token = signToken({ id: userId, username });
+  // Cookie 会话：浏览器自动附带，不依赖前端 JS 读写 localStorage
+  setSessionCookie(req, res, token, createSession(req, token));
   console.log(`[auth] 注册成功 user=${username} id=${userId} ua=${(req.headers['user-agent'] || '').slice(0, 60)}`);
   res.json({ token, user: { id: userId, username } });
 });
@@ -76,8 +87,22 @@ router.post('/login', (req, res) => {
   // 记录登录时间
   db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(Date.now(), user.id);
   const token = signToken({ id: user.id, username: user.username });
+  // Cookie 会话：浏览器自动附带，不依赖前端 JS 读写 localStorage
+  setSessionCookie(req, res, token, createSession(req, token));
+  // 低频清理过期会话，避免表无限增长
+  if (Math.random() < 0.05) { try { pruneExpiredSessions(); } catch { /* 清理失败不影响登录 */ } }
   console.log(`[auth] 登录成功 user=${user.username} id=${user.id}`);
   res.json({ token, user: { id: user.id, username: user.username } });
+});
+
+// 登出：吊销服务端会话 + 清 Cookie（前端随后清 localStorage）
+router.post('/logout', (req, res) => {
+  const { token } = extractToken(req);
+  let revoked = 0;
+  try { revoked = revokeSession(token); } catch { /* 表不可用时仍要清 Cookie */ }
+  clearSessionCookie(req, res);
+  console.log(`[auth] 登出 吊销会话数=${revoked}`);
+  res.json({ ok: true });
 });
 
 // 当前用户

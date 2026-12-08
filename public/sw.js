@@ -12,7 +12,7 @@
  * 抖动时未缓存的 chunks 返回 503，ES module 链断裂导致整页死页。
  */
 
-const CACHE_VERSION = 'wemusic-v15';
+const CACHE_VERSION = 'wemusic-v16';
 // 页面引用带 ?v=<构建戳> 的静态资源（绕过 CF 的 4 小时浏览器缓存），
 // 而预缓存按无参数 URL 存储；match 时忽略查询串才能命中已有缓存。
 const IGNORE_SEARCH = { ignoreSearch: true };
@@ -158,7 +158,10 @@ self.addEventListener('fetch', (e) => {
 });
 
 // ---- API 读缓存：Network First + 失败回退 ----
-// 按 Authorization 头哈希分桶（不同账号的数据缓存在不同 bucket，不串号）
+// 安全：登录态主载体是 httpOnly Cookie，JS 读不到，因此无法按 Authorization 头分桶。
+// 若继续按头分桶，所有 Cookie 用户会落进同一个 'anon' 桶 → 跨账号串数据。
+// 故：仅对显式带 Bearer 头的请求启用缓存（改造前的旧客户端），
+// Cookie 用户走网络直通（网络失败由前端 api() 的重试与错误提示兜底）。
 function _authBucket(authHeader) {
   let h = 0;
   const s = authHeader || 'anon';
@@ -167,10 +170,14 @@ function _authBucket(authHeader) {
 }
 
 async function apiNetworkFirst(request) {
-  const bucket = _authBucket(request.headers.get('Authorization'));
+  const authHeader = request.headers.get('Authorization');
+  // 无 Bearer 头 = Cookie 会话：不分桶、不缓存，避免跨账号串数据
+  if (!authHeader) return fetch(request);
+  const bucket = _authBucket(authHeader);
   const cache = await caches.open(bucket);
   try {
     const response = await fetch(request);
+    // 只缓存成功响应：401/403 绝不能进缓存，否则登录态失效后仍会拿到旧数据
     if (response.ok) cache.put(request, response.clone());
     return response;
   } catch {

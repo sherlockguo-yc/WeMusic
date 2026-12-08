@@ -58,7 +58,7 @@
       if (token) headers.Authorization = 'Bearer ' + token;
     } catch (e) { /* localStorage 不可用（隐私模式等），跳过认证头 */ }
 
-    fetch('/api/logs/client', { method: 'POST', headers: headers, body: body, keepalive: true }).catch(function () {
+    fetch('/api/logs/client', { method: 'POST', headers: headers, body: body, keepalive: true, credentials: 'same-origin' }).catch(function () {
       /* 上报失败静默丢弃，不影响正常使用；下一批日志仍会正常尝试上报 */
     });
   }

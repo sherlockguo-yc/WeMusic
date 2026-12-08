@@ -28,10 +28,12 @@ import * as offline from './offlineCache.js';
   history.replaceState(null, '', location.pathname + location.search);
 })();
 
-// 登录拦截：保存当前 URL 到 sessionStorage，登录后恢复
+// 登录拦截：保存当前 URL 到 sessionStorage，登录后恢复。
+// 注意：登录态主载体是 httpOnly Cookie，JS 读不到，因此不能仅凭 !Auth.token 判定未登录
+// （否则 Cookie 用户会被误踢到登录页）。改为交给 init() 请求 /api/auth/me 由服务端裁决，
+// 401 时 api() 会自动跳转登录页。
 if (!Auth.token) {
-  sessionStorage.setItem('wemusic_redirect', location.href);
-  location.href = '/login.html';
+  try { sessionStorage.setItem('wemusic_redirect', location.href); } catch { /* 存储不可用时放弃恢复跳转 */ }
 }
 
 // 初始化全部模块
@@ -162,6 +164,15 @@ updateNavArrows();
 async function init() {
   // 诊断日志：启动时的登录态快照（不打印 token 内容）
   console.log(`[init] 启动 user=${Auth.user?.username || '(null)'} id=${Auth.user?.id ?? '-'} token存在=${!!Auth.token} href=${location.pathname}`);
+
+  // 先由服务端裁决登录态（Cookie 读不到，必须问服务端）。
+  // 未登录时 api() 会跳登录页，这里直接返回，避免并发打出 8 个 401。
+  try {
+    await api('/auth/me');
+  } catch {
+    return;
+  }
+
   // loadPlaylists 与不依赖歌单数据的操作并行执行
   const plPromise = loadPlaylists();
   restoreSession();

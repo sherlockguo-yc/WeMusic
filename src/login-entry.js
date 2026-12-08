@@ -3,11 +3,18 @@
 // <script>，在 login.html 中于本模块之前加载）完成，此处不需要再 import。
 import { Auth, api } from './api.js';
 
-// 已登录时：检查是否有保存的跳转 URL，恢复原来的页面
-if (Auth.token) {
-  const redirect = sessionStorage.getItem('wemusic_redirect');
+// 已登录时：检查是否有保存的跳转 URL，恢复原来的页面。
+// 登录态主载体是 httpOnly Cookie（JS 读不到），因此必须问服务端，
+// 不能仅凭 localStorage 判定 —— 改造前 login.html 无条件清 token 让这段成了死代码。
+(async function () {
+  try {
+    const res = await fetch('/api/auth/me', { credentials: 'same-origin' });
+    if (!res.ok) return; // 未登录：继续渲染登录表单
+  } catch { return; } // 网络异常：让用户手动登录
+
+  const redirect = (() => { try { return sessionStorage.getItem('wemusic_redirect'); } catch { return null; } })();
   if (redirect) {
-    sessionStorage.removeItem('wemusic_redirect');
+    try { sessionStorage.removeItem('wemusic_redirect'); } catch { /* 忽略 */ }
     try {
       const url = new URL(redirect, location.origin);
       // 安全校验：跳转 URL 必须同源
@@ -20,8 +27,7 @@ if (Auth.token) {
   } else {
     location.href = '/';
   }
-}
-// 注意：未登录时继续渲染登录表单，不跳转
+})();
 
 let mode = 'login';
 
@@ -76,18 +82,19 @@ async function submit() {
   }
   submitBtn.disabled = true;
   try {
+    // 登录成功后服务端已下发 httpOnly Cookie，后续请求浏览器自动附带。
     const data = await api(`/auth/${mode}`, { method: 'POST', body: { username, password }, auth: false });
     console.log(`[login] ${mode === 'login' ? '登录' : '注册'}成功 user=${data.user?.username} id=${data.user?.id}`);
+    // localStorage 仅作兼容副本（<audio> ?token= 与旧客户端），写入失败不影响 Cookie 会话。
     Auth.save(data.token, data.user);
-    // 诊断探针：验证 token 确实写入（隐私模式 setItem 可能静默失败）
-    console.log(`[login] token写入验证: 存在=${!!localStorage.getItem('wemusic_token')} 长度=${(localStorage.getItem('wemusic_token') || '').length}`);
+    console.log(`[login] token写入验证: 存在=${!!Auth.token} 长度=${(Auth.token || '').length}（Cookie 会话为主载体）`);
     // 华为浏览器内核存在跨页面 localStorage 读取异常（jshost GETJSURL），
-    // 登录跳转时把登录态经 URL hash 带给主页（main.js 的 mig 逻辑恢复），与 failover 迁移同机制。
+    // 保留 hash 迁移作为兜底：Cookie 正常时它只是冗余，Cookie 异常时仍能恢复登录态。
     const mig = '#mig=' + encodeURIComponent(JSON.stringify({ token: data.token, user: JSON.stringify(data.user) }));
     // 登录成功后恢复到之前保存的页面（如分享链接、搜索结果等）
-    const redirect = sessionStorage.getItem('wemusic_redirect');
+    const redirect = (() => { try { return sessionStorage.getItem('wemusic_redirect'); } catch { return null; } })();
     if (redirect) {
-      sessionStorage.removeItem('wemusic_redirect');
+      try { sessionStorage.removeItem('wemusic_redirect'); } catch { /* 忽略 */ }
       try {
         const url = new URL(redirect, location.origin);
         if (url.origin === location.origin) {

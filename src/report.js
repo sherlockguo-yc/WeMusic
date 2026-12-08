@@ -302,6 +302,7 @@ async function generatePosterServer() {
       method: 'POST',
       headers,
       body: JSON.stringify({ theme: _posterTheme, format: _posterFormat, data: _posterData }),
+      credentials: 'same-origin',
     });
     if (!resp.ok) {
       let msg = `请求失败 (${resp.status})`;
