@@ -20,9 +20,24 @@ export const DIRECT_MIN_PLAYED_SEC = 5;    // 直连线路播放时，播放满�
 /**
  * 停滞判定（每秒一次）。只有「已经真正出过声」的曲目才会计数：
  * 加载 / 降级 / 首缓冲阶段 currentTime 本来就不动，那由 canplay 超时与直连探活负责。
+ *
+ * 【ctxSuspended：AudioContext 被系统挂起】
+ * 手机息屏后系统会挂起 AudioContext（iOS/Android 后台节流），实测表现为
+ * `currentTime` 冻结但 `paused` 仍为 false（2026-12-08 浏览器实测：挂起 2.5s
+ * currentTime 停在 1.5 不动、paused=false，resume() 后立刻恢复到 3.51）。
+ * 这**不是**网络卡顿：换源/切歌救不回来，只有 resume() AudioContext 才行。
+ * 因此必须作为独立判据提前返回，绝不能计入停滞计数——否则约 8 秒后会被判
+ * 「卡死」并主动换源/切歌，用户感知为「播着播着就停了/跳歌」。
+ *
+ * @param {{ticks:number, started:boolean, paused:boolean, crossfading:boolean,
+ *          currentTime:number, lastTime:number, threshold?:number,
+ *          ctxSuspended?:boolean}} p
  * @returns {{ticks:number, stalled:boolean}}
  */
-export function evaluateStall({ ticks, started, paused, crossfading, currentTime, lastTime, threshold = STALL_TICK_THRESHOLD }) {
+export function evaluateStall({ ticks, started, paused, crossfading, currentTime, lastTime, threshold = STALL_TICK_THRESHOLD, ctxSuspended = false }) {
+  // AudioContext 挂起：currentTime 冻结是预期行为，由调用方 resume() 处理，不判停滞。
+  // 放在最前面且清零计数——避免「挂起期间攒满 8 tick」在 resume 成功的瞬间误判。
+  if (ctxSuspended) return { ticks: 0, stalled: false };
   if (paused || crossfading || !started) return { ticks: 0, stalled: false };
   if (Math.abs(currentTime - lastTime) >= 0.3) return { ticks: 0, stalled: false };
   const next = ticks + 1;

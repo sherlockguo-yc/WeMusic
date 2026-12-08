@@ -230,11 +230,25 @@ function _tick() {
         bgAudio.play().catch(() => {});
       }
     } else {
+      // 【息屏停播根因】AudioContext 被系统挂起时，currentTime 冻结但 paused 仍为 false
+      // （实测：挂起 2.5s currentTime 停在 1.5 不动，resume() 后立刻恢复）。
+      // 这不是网络卡顿——换源/切歌救不回来，只有 resume() 才行。
+      // 旧逻辑只检查 paused，会把挂起计入停滞计数，约 8 秒后判「卡死」并主动换源/切歌，
+      // 用户感知为「播着播着就停了/跳歌」。这里先自愈，且不计入停滞。
+      const ctxSuspended = !!_audioCtx && _audioCtx.state === 'suspended';
+      if (ctxSuspended) {
+        _resumeAudioCtx('tick');
+        // 挂起期间 currentTime 不前进是预期行为，重置计数避免 resume 瞬间误判
+        _stallTicks = 0;
+        _lastTickCurrentTime = bgAudio.currentTime || 0;
+        return;
+      }
       // 已出声后 currentTime 连续不前进 → 判停滞。不再要求 readyState>=2：
       // 缓冲耗尽时 readyState 会掉到 1，恰恰是最需要恢复的场景。
       const r = evaluateStall({
         ticks: _stallTicks, started: _playingSeen, paused: bgAudio.paused, crossfading: _crossfading,
         currentTime: bgAudio.currentTime || 0, lastTime: _lastTickCurrentTime,
+        ctxSuspended,
       });
       _stallTicks = r.ticks;
       if (r.stalled) {
@@ -999,6 +1013,27 @@ let _gainNode = null;
 let _normGain = 1.0;         // 服务端查询到的归一化 gain，默认 1.0（无归一化）
 let _volBtn = null;          // 音量按钮 DOM 引用（用于 tooltip 显示 gain）
 
+/**
+ * 恢复被系统挂起的 AudioContext。
+ *
+ * 【为什么需要】手机息屏 / 切后台时系统会挂起 AudioContext（iOS/Android 后台节流）。
+ * 实测（2026-12-08）：挂起期间 bgAudio.currentTime 冻结但 paused 仍为 false，
+ * 此时既没有 click/keydown（用户没在操作），也没有新的 play() 调用，
+ * 旧代码里仅有的两处 resume()（_initAudioCtx 的用户手势、_playBgAudioWithRetry 的重播）
+ * 都不会触发 → 挂起一直持续，听感就是「播着播着没声了」。
+ *
+ * @param {string} from 调用来源，仅用于日志区分
+ * @returns {boolean} 是否发起了恢复
+ */
+function _resumeAudioCtx(from) {
+  if (!_audioCtx || _audioCtx.state !== 'suspended') return false;
+  console.warn(`[audioCtx] 检测到挂起（来源: ${from}），尝试 resume()`);
+  // resume() 在无用户手势时可能 reject（浏览器自动播放策略），静默忽略：
+  // 下一次 tick / 用户手势会再试，不能因此打断播放链路。
+  _audioCtx.resume().catch(() => {});
+  return true;
+}
+
 function _initAudioCtx() {
   if (_audioCtx) return;
   _audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -1030,13 +1065,20 @@ function _initAudioCtx() {
   _analyserNode.connect(_eqFilters[0]);
   for (let i = 1; i < 5; i++) _eqFilters[i - 1].connect(_eqFilters[i]);
   _eqFilters[4].connect(_audioCtx.destination);
+  // 用户手势恢复：部分浏览器要求 resume() 必须在用户交互中调用
   const resume = () => {
-    if (_audioCtx.state === 'suspended') _audioCtx.resume();
+    _resumeAudioCtx('user-gesture');
     document.removeEventListener('click', resume);
     document.removeEventListener('keydown', resume);
   };
   safeOn(document, 'click', resume);
   safeOn(document, 'keydown', resume);
+  // 从后台/息屏回来时立即恢复（比等下一次 tick 更快）
+  safeOn(document, 'visibilitychange', () => {
+    if (!document.hidden) _resumeAudioCtx('visibilitychange');
+  });
+  safeOn(window, 'pageshow', () => _resumeAudioCtx('pageshow'));
+  safeOn(window, 'focus', () => _resumeAudioCtx('focus'));
 }
 
 // 应用 EQ 预设：将各组增益写入对应的 BiquadFilter
@@ -1491,14 +1533,20 @@ function _playBgAudioWithRetry(seekSec) {
   const doPlay = () => {
     if (!alive() || mode !== 'bg') return; // 已换歌/换线路，或用户已展开视频（避免双声道）
     // AudioContext 挂起会导致 play() 成功但无声，先尝试恢复
-    if (_audioCtx && _audioCtx.state === 'suspended') {
-      _audioCtx.resume().catch(() => {});
-    }
+    _resumeAudioCtx('doPlay');
     bgAudio.play().then(() => {
       if (!alive()) return;
       // play() 成功后 5 秒做健康检查：如果又停了且没被用户手动暂停，重试
       _guard.setTimer('health', 5000, () => {
         if (mode === 'bg' && !timerPaused && bgAudio.paused) {
+          // 【息屏场景】AudioContext 挂起会让 play() 成功但无声、且可能把 audio 置为 paused。
+          // 这时换源/切歌无意义，先自愈；恢复成功则不消耗健康检查重试次数。
+          if (_resumeAudioCtx('health-check')) {
+            console.warn('[bgAudio] health-check: AudioContext 曾挂起，已 resume，不计入重试');
+            retries = 0;
+            doPlay();
+            return;
+          }
           healthRetries++;
           if (healthRetries > MAX_HEALTH_RETRIES) {
             console.warn(`[bgAudio] health-check FAILED ${healthRetries}x — auto advancing`);

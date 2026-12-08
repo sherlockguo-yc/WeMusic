@@ -38,6 +38,33 @@ describe('evaluateStall', () => {
     expect(evaluateStall({ ...base, ticks: 5, paused: true })).toEqual({ ticks: 0, stalled: false });
     expect(evaluateStall({ ...base, ticks: 5, crossfading: true })).toEqual({ ticks: 0, stalled: false });
   });
+
+  // ---- 息屏停播回归（2026-12-08）----
+  // 手机息屏后系统挂起 AudioContext：currentTime 冻结但 paused 仍为 false。
+  // 实测：挂起 2.5s currentTime 停在 1.5 不动、paused=false，resume() 后立刻恢复。
+  // 旧逻辑只检查 paused → 计入停滞计数 → 约 8 秒后判「卡死」主动换源/切歌，
+  // 用户感知为「播着播着就停了/跳歌」。挂起必须作为独立判据提前返回。
+  it('AudioContext 挂起时永不判停滞，且清零计数', () => {
+    let s = { ticks: 0, stalled: false };
+    for (let i = 0; i < 30; i++) s = evaluateStall({ ...base, ticks: s.ticks, ctxSuspended: true });
+    expect(s).toEqual({ ticks: 0, stalled: false });
+  });
+
+  it('挂起期间攒的计数不会在 resume 瞬间误判', () => {
+    // 先在挂起状态下"攒"计数（应始终被清零）
+    let s = evaluateStall({ ...base, ticks: 7, ctxSuspended: true });
+    expect(s).toEqual({ ticks: 0, stalled: false });
+    // resume 后第一次正常判定：仍需重新数满 8 次，不能立刻 stalled
+    s = evaluateStall({ ...base, ticks: s.ticks, ctxSuspended: false });
+    expect(s.stalled).toBe(false);
+    expect(s.ticks).toBe(1);
+  });
+
+  it('ctxSuspended 默认 false：不传该参数时行为与旧版一致', () => {
+    let s = { ticks: 0, stalled: false };
+    for (let i = 0; i < STALL_TICK_THRESHOLD; i++) s = evaluateStall({ ...base, ticks: s.ticks });
+    expect(s).toEqual({ ticks: 0, stalled: true });
+  });
 });
 
 describe('cacheReady', () => {
