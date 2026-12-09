@@ -14,7 +14,7 @@ import crypto from 'node:crypto';
 
 // 直接内联测试 JWT 逻辑，避免复杂的 mock
 function signToken(payload) {
-  const expiresIn = process.env.JWT_EXPIRES || '30d';
+  const expiresIn = process.env.JWT_EXPIRES || '365d';
   return jwt.sign(payload, process.env.JWT_SECRET || 'test', { expiresIn });
 }
 

@@ -24,7 +24,8 @@ export const config = {
   port: Number(process.env.PORT) || 5174,
   jwtSecret: process.env.JWT_SECRET || 'wemusic-dev-secret-change-me',
   // token 基础有效期；滑动续期在剩余不足一半时签发新 token
-  jwtExpires: process.env.JWT_EXPIRES || '30d',
+  // 默认 365d（Chrome Cookie 上限 400 天，不要设超过 400d，否则 Cookie 先于 JWT 过期）
+  jwtExpires: process.env.JWT_EXPIRES || '365d',
   allowRegister: String(process.env.ALLOW_REGISTER ?? 'true') === 'true',
   superAdmins: superAdminList,
   dbPath: path.join(DATA_DIR, 'wemusic.sqlite'),

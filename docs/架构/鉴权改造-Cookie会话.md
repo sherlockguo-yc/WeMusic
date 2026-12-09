@@ -130,7 +130,7 @@ Cookie 自动附带会引入 CSRF 风险。防护措施：
 | `Secure` | 按请求协议 | HTTPS 下加；IPv6 直连是 `http://[v6]:5174`，不能强制 Secure，否则直连链路丢 Cookie |
 | `SameSite` | `Lax` | 防 CSRF，同时保证同站导航携带 |
 | `Path` | `/` | 全站生效 |
-| `Max-Age` | 与 JWT `exp` 一致（默认 30 天） | 会话与令牌同生命周期 |
+| `Max-Age` | 与 JWT `exp` 一致（默认 365 天） | 会话与令牌同生命周期 |
 
 > **关键约束**：`net-failover.js` 会跳到 `http://[v6]:5174`（明文 HTTP）。`Secure` 必须按 `req.secure` / `X-Forwarded-Proto` 动态判定，否则 IPv6 直连链路会因 Cookie 被浏览器丢弃而无法认证。
 
@@ -139,6 +139,9 @@ Cookie 自动附带会引入 CSRF 风险。防护措施：
 沿用现有 `shouldRefreshToken`（剩余不足一半时换发）。双轨下同时：
 - 通过 `X-New-Token` 响应头给旧前端（保持兼容）
 - 通过 `Set-Cookie` 刷新 Cookie
+
+> 续期阈值随 TTL 按比例变化：TTL=365d 时，token 用满约 182 天后的首次请求即换发新 token。
+> 即「每 182 天内访问一次就永不重新登录；连续 365 天不访问才会掉线」。
 
 ### 3.7 登出
 

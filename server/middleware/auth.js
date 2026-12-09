@@ -9,9 +9,11 @@ export const SESSION_COOKIE = 'wemusic_session';
 export const hashToken = (token) => crypto.createHash('sha256').update(String(token)).digest('hex');
 
 export function signToken(payload) {
-  // 默认 30 天，可通过环境变量 JWT_EXPIRES 调整（如 '1d' '24h' '30d'）
+  // 默认 365 天，可通过环境变量 JWT_EXPIRES 调整（如 '1d' '24h' '365d'）
+  // 注意：不要设超过 400d —— Chrome 会把 Cookie Max-Age 截到 400 天，
+  // 导致 Cookie 先于 JWT 过期，表现为「提前掉线」。
   // 兜底：测试或精简配置（mock config）未提供 jwtExpires 时不能让签发直接 500
-  const expiresIn = config.jwtExpires || '30d';
+  const expiresIn = config.jwtExpires || '365d';
   // jwtid 必须带：JWT 的 iat/exp 是秒级精度，同一秒内对同一用户签发的两个 token
   // 会完全相同 → sessions.token_hash 唯一约束冲突 → 登录 500。
   return jwt.sign(payload, config.jwtSecret, {
@@ -93,7 +95,7 @@ export function clearSessionCookie(req, res) {
 export function createSession(req, token) {
   const decoded = jwt.decode(token);
   const now = Date.now();
-  const expiresAt = decoded?.exp ? decoded.exp * 1000 : now + 30 * 86400_000;
+  const expiresAt = decoded?.exp ? decoded.exp * 1000 : now + 365 * 86400_000;
   const ua = String(req.headers['user-agent'] || '').slice(0, 200);
   const ip = req.headers['cf-connecting-ip'] || req.socket?.remoteAddress || null;
   // INSERT OR REPLACE：token_hash 唯一约束冲突时覆盖旧行，
