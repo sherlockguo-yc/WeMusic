@@ -12,7 +12,7 @@
  * 抖动时未缓存的 chunks 返回 503，ES module 链断裂导致整页死页。
  */
 
-const CACHE_VERSION = 'wemusic-v17';
+const CACHE_VERSION = 'wemusic-v18';
 // 页面引用带 ?v=<构建戳> 的静态资源（绕过 CF 的 4 小时浏览器缓存），
 // 而预缓存按无参数 URL 存储；match 时忽略查询串才能命中已有缓存。
 const IGNORE_SEARCH = { ignoreSearch: true };
@@ -39,6 +39,12 @@ const PRECACHE_URLS = [
   '/js/log-shim.js',
   '/js/net-failover.js',
   '/manifest.json',
+  '/favicon.svg',
+  '/favicon-32.png',
+  '/icon-192.png',
+  '/icon-512.png',
+  '/icon-maskable-512.png',
+  '/apple-touch-icon.png',
 ];
 
 // ---- 安装：合并基础清单与构建产物清单，逐文件缓存，避免单个失败导致全部失败 ----
