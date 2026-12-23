@@ -3,15 +3,32 @@ import { api } from '../api.js';
 import { esc } from '../utils.js';
 
 let refreshTimer = null;
+let lastOkAt = 0; // 最近一次成功刷新的时间戳，失败时用它提示数据已过期
 
 // 返回一个 cleanup 函数供 admin-panel 在 Tab 切换时调用
 export async function renderMonitor(container) {
   if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; }
+  lastOkAt = 0;
   await loadMonitor(container);
   refreshTimer = setInterval(() => loadMonitor(container), 30000);
   return () => {
     if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; }
   };
+}
+
+// 状态行：成功时显示上次更新时间，失败时显示错误 + 上次成功时间。
+// 不加的话，后续轮询失败时卡片会静默冻结在旧值，用户看不出数据已停更。
+function setStatus(container, text, isError) {
+  const el = container.querySelector('#monStatus');
+  if (!el) return;
+  el.textContent = text;
+  el.style.color = isError ? 'var(--danger)' : 'var(--text-dim)';
+}
+
+function fmtClock(ms) {
+  const d = new Date(ms);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
 
 async function loadMonitor(container) {
@@ -20,11 +37,12 @@ async function loadMonitor(container) {
 
   try {
     // 路径不能含 /health：CF Tunnel ingress 的 /health→9001(webhook) 规则会劫持该请求
-    const health = await api('/admin/monitor');
+    // cache:false —— api.js 的 GET 缓存默认 fresh 60s，会让 30 秒轮询在 60s 内命中缓存而不发请求
+    const health = await api('/admin/monitor', { cache: false });
     if (isFirst) {
       container.innerHTML = `
         <div class="admin-section">
-          <h2 class="admin-section-title">系统监控 <span style="font-size:calc(var(--font-size)*0.75);color:var(--text-dim);font-weight:400">每 30 秒自动刷新</span></h2>
+          <h2 class="admin-section-title">系统监控 <span style="font-size:calc(var(--font-size)*0.75);color:var(--text-dim);font-weight:400">每 30 秒自动刷新</span><span id="monStatus" style="font-size:calc(var(--font-size)*0.75);color:var(--text-dim);font-weight:400;margin-left:calc(var(--font-size)*0.5)"></span></h2>
           <div class="admin-cards">
             <div class="admin-card"><div class="admin-card-value" id="monUptime">${health.uptime}s</div><div class="admin-card-label">运行时间</div></div>
             <div class="admin-card"><div class="admin-card-value" id="monUsers">${health.userCount}</div><div class="admin-card-label">用户数</div></div>
@@ -59,7 +77,14 @@ async function loadMonitor(container) {
       const h = document.getElementById('monHeap'); if (h) h.textContent = health.memory.heapUsed + ' / ' + health.memory.heapTotal;
       const r = document.getElementById('monRss'); if (r) r.textContent = health.memory.rss;
     }
+    lastOkAt = Date.now();
+    setStatus(container, `上次更新 ${fmtClock(lastOkAt)}`, false);
   } catch (e) {
-    if (isFirst) container.innerHTML = `<div class="empty">加载失败：${esc(e.message)}</div>`;
+    if (isFirst) {
+      container.innerHTML = `<div class="empty">加载失败：${esc(e.message)}</div>`;
+    } else {
+      // 保留已渲染的卡片，只在状态行提示失败，避免静默冻结
+      setStatus(container, `更新失败：${e.message}` + (lastOkAt ? `（上次成功 ${fmtClock(lastOkAt)}）` : ''), true);
+    }
   }
 }
