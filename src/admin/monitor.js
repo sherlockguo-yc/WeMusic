@@ -19,7 +19,8 @@ async function loadMonitor(container) {
   const isFirst = !container.querySelector('.admin-cards');
 
   try {
-    const health = await api('/admin/health');
+    // 路径不能含 /health：CF Tunnel ingress 的 /health→9001(webhook) 规则会劫持该请求
+    const health = await api('/admin/monitor');
     if (isFirst) {
       container.innerHTML = `
         <div class="admin-section">

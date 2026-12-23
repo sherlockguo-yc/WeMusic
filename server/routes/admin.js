@@ -352,7 +352,9 @@ router.get('/audit-logs', requireRole('viewer'), (req, res) => {
 });
 
 // ============ 系统监控 ============
-router.get('/health', requireRole('viewer'), (req, res) => {
+// 路径不能含 /health：CF Tunnel ingress 的 /health→9001(webhook) 规则会劫持公网
+// /api/admin/health（webhook 兜底返回 404 {"error":"Not found"}），与 server/index.js 的 /api/ping 同源问题。
+router.get('/monitor', requireRole('viewer'), (req, res) => {
   const mem = process.memoryUsage();
   const uptime = process.uptime();
   res.json({
