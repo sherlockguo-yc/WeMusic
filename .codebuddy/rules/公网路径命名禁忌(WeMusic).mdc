@@ -1,0 +1,45 @@
+# 公网路径命名禁忌（WeMusic）
+
+## 规则
+
+新增或修改任何**公网可达**的路径时，路径中**不得包含 `/health` 或 `/deploy` 子串**（需带前导斜杠、区分大小写）。范围包括：
+
+- `server/routes/*.js` 里的 `router.get/post/put/delete('/...')`
+- `server/index.js` 里的 `app.get/post('/api/...')`
+- `src/` 与 `public/js/` 里的 `api('/...')`、`fetch('/api/...')` 请求路径
+
+健康检查 / 状态类接口改用 `/monitor`、`/status`、`/ping` 等命名。
+
+## 为什么
+
+Cloudflare Tunnel 的 ingress 有两条指向 N150:9001（webhook 服务）的规则，path 是**子串匹配**而非精确匹配：
+
+- 含 `/health` 的路径 → 9001
+- 含 `/deploy` 的路径 → 9001
+
+webhook 只处理 `POST /deploy` 与 `GET /health`，其余一律返回 `404 {"error":"Not found"}`（`server/webhook.js:111`）。被劫持的请求**根本到不了 WeMusic**，且报错文案与 WeMusic 无关，极难定位。
+
+实测（2026-12-23，`https://wemusic.sherlockguo.com`）：
+
+| 路径 | 结果 |
+|---|---|
+| `/api/admin/health`、`/api/health`、`/health/deploy`、`/api/admin/healthz` | 被劫持 → 404 `{"error":"Not found"}` |
+| `/deploy`、`/api/deploy`、`/deployx`、`/api/playlists/deploy` | 被劫持 → 同上 |
+| `/xhealth`、`/xdeploy`、`/api/admin/hea`、`/HEALTH`、`/api/admin/monitor` | 正常到达主服务（Express） |
+
+## 排查信号
+
+公网请求返回 `{"error":"Not found"}`，且响应头**没有** `x-powered-by: Express` → 先怀疑被 ingress 劫持，不要先怀疑业务代码。
+
+```bash
+curl -sS -D - -o /dev/null "https://wemusic.sherlockguo.com<路径>" | grep -i 'x-powered-by\|HTTP/'
+```
+
+## 决策背景
+
+2026-12-23 管理面板「监控」tab 空白，显示「加载失败: Not found」。根因是 `src/admin/monitor.js` 请求 `/api/admin/health` 被 ingress 劫持；服务端路由 `server/routes/admin.js` 一直存在且逻辑正常。修复：路由与前端调用同时改名为 `/admin/monitor`（commit `d2a2435`）。
+
+## 已知遗留
+
+- `/api/health`（`server/index.js:135`）公网仍 404。生产无调用：前端 failover 用 `/api/ping`，e2e / 单测跑 `localhost:5174`。
+- ingress 两条规则**未收紧**。收紧为 `^/health$` / `^/deploy$` 属公网暴露面变更，需授权 + 备份 + 验证 `POST /deploy` 仍通（CI 部署通知依赖它）。在收紧之前，本规则是唯一防线。

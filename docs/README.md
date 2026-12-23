@@ -59,6 +59,7 @@
 - **Shell脚本source-env防御.mdc** — 背景
 - **UI控件选择确认.mdc** — UI控件选择确认
 - **修改前阅读Specs(WeMusic).mdc** — 修改前阅读Specs(WeMusic)
+- **公网路径命名禁忌(WeMusic).mdc** — 规则
 - **前端实现细节(WeMusic).mdc** — 〇、项目全局视图
 - **反事实验证.mdc** — 背景
 - **搜索逻辑案例(WeMusic).mdc** — 本项目涉及的修改入口
